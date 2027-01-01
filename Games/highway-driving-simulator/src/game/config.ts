@@ -14,6 +14,18 @@ export const CONFIG = {
     laneDashOffset: 3,
     /** Lateral offset of the guardrails from the centre line. */
     guardrailOffset: 6.4,
+    /**
+     * Playable boundary: |lateral offset| of the car centre beyond which it
+     * has left the highway (asphalt edge is at width/2 = 6). Crossing it —
+     * or hitting the guardrail hard — ends the run. Derived from the same
+     * width the asphalt ribbon is built with, so rendering, colliders and
+     * boundary detection can never disagree.
+     */
+    boundaryOffset: 6.05,
+    /** |lateral| where the car body reaches the guardrail (rail - half width). */
+    railContactOffset: 5.05,
+    /** Lateral speed (m/s) into the rail that counts as a crash. */
+    crashLateralSpeed: 3.2,
     /** Number of spline samples used for geometry + gameplay queries. */
     samples: 1400,
   },
@@ -21,38 +33,38 @@ export const CONFIG = {
   car: {
     maxSpeedMs: 58, // ~209 km/h
     maxReverseMs: 12,
-    engineAccel: 15,
+    engineAccel: 16,
     brakeDecel: 24,
     reverseAccel: 9,
     handbrakeDecel: 17,
-    dragCoefficient: 0.011,
+    dragCoefficient: 0.0016,
     rollingResistance: 0.35,
     wheelBase: 2.7,
     /** Steering lock (radians) at a standstill / at top speed. */
     steerLockLowSpeed: 0.55,
-    steerLockHighSpeed: 0.13,
-    paintColour: 0xd92323,
+    steerLockHighSpeed: 0.105,
+    paintColour: 0xc1271f,
   },
 
   camera: {
     baseFov: 62,
     maxFov: 74,
-    chaseDistance: 8.2,
-    chaseHeight: 3.1,
+    chaseDistance: 8.6,
+    chaseHeight: 3.0,
   },
 
   rendering: {
-    maxPixelRatio: 1.75,
+    maxPixelRatio: 2,
     shadowMapSize: 2048,
     /** Half-extent (m) of the shadow camera box that follows the car. */
     shadowExtent: 70,
-    fogNear: 220,
+    fogNear: 260,
     fogFar: 1150,
   },
 
   world: {
     terrainSize: 1900,
-    terrainSegments: 170,
+    terrainSegments: 256,
     pineCount: 1100,
     roundTreeCount: 380,
     rockCount: 260,
@@ -62,27 +74,28 @@ export const CONFIG = {
   },
 } as const;
 
-/** Saturated flat-shaded palette taken from Muhammad's reference images. */
+/** Flat-shaded palette from Muhammad's reference images, toned down so the
+ * grass reads natural (not neon) and the dark asphalt stays distinct. */
 export const PALETTE = {
-  skyZenith: 0x1e90e8,
-  skyHorizon: 0xbfe8ff,
-  fog: 0xaedcff,
+  skyZenith: 0x2a7fd4,
+  skyHorizon: 0xcfe9f7,
+  fog: 0xc4e2f2,
   sun: 0xfff2d8,
-  grassLight: 0x7ed321,
-  grass: 0x4caf2e,
-  grassDark: 0x2e7d32,
-  pineDark: 0x1b6b3a,
-  pine: 0x24914c,
-  pineLight: 0x3cb35c,
-  tealTree: 0x12907e,
+  grassLight: 0x69b84a,
+  grass: 0x4c9a3f,
+  grassDark: 0x2f6e35,
+  pineDark: 0x1e5c34,
+  pine: 0x2a7a44,
+  pineLight: 0x3f9955,
+  tealTree: 0x2b8a72,
   trunk: 0x7a4a2b,
-  mountainGrey: 0x8d9299,
-  mountainTan: 0xb09a7d,
+  mountainGrey: 0x7e858e,
+  mountainTan: 0xa08a6e,
   mountainPeak: 0xeef2f5,
   rock: 0x9aa0a6,
-  asphalt: 0x3c4046,
+  asphalt: 0x33373d,
   lineWhite: 0xf7f3e3,
   lineYellow: 0xffc21c,
-  guardrail: 0xc7ccd1,
+  guardrail: 0xcdd3d9,
   guardrailPost: 0x8a9097,
 } as const;

@@ -29,7 +29,7 @@ export class Highway {
     // Wide gravel/grass apron under the asphalt hides the terrain seam.
     const half = CONFIG.road.width / 2 + 2.6;
     const geometry = buildRibbon(this.spline.samples, [-half, half], -0.07);
-    paintGeometry(geometry, 0x9aa578);
+    paintGeometry(geometry, 0x8a8578);
     const mesh = new THREE.Mesh(geometry, flatMaterial({ roughness: 1 }));
     mesh.receiveShadow = true;
     mesh.name = 'shoulder';
@@ -45,9 +45,16 @@ export class Highway {
       (col) => (col === 2 ? 0.035 : col === 1 || col === 3 ? 0.02 : 0),
     );
     const material = new THREE.MeshStandardMaterial({
+      // Explicit dark-grey asphalt: no vertex colours on this mesh, so the
+      // road can never inherit the terrain's green. The texture only adds
+      // aggregate speckle on top of this base tone.
+      color: 0xe2e6ea,
       map: makeAsphaltTexture(),
-      roughness: 0.96,
+      roughness: 0.97,
       metalness: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
@@ -122,8 +129,8 @@ export class Highway {
     const group = new THREE.Group();
     const offset = CONFIG.road.guardrailOffset;
     const railMaterial = flatMaterial({
-      roughness: 0.35,
-      metalness: 0.65,
+      roughness: 0.42,
+      metalness: 0.45,
       side: THREE.DoubleSide,
     });
 
@@ -260,40 +267,59 @@ export class Highway {
    */
   registerColliders(physics: PhysicsWorld): void {
     const samples = this.spline.samples;
-    const step = 4; // every 4th sample ≈ every 7–8 m
-    const segLength = (this.spline.length / samples.length) * step;
-    const basis = new THREE.Matrix4();
-    const quaternion = new THREE.Quaternion();
-    const up = new THREE.Vector3();
-    const centre = new THREE.Vector3();
+    // Segment hulls between samples ~8.6 m apart. Consecutive hulls share
+    // their end faces exactly, so deck and guardrail surfaces are smooth
+    // along curves — no overlapping-box joints for the car to catch on.
+    const step = 2;
+    const upA = new THREE.Vector3();
+    const upB = new THREE.Vector3();
+
+    const corner = (
+      sample: (typeof samples)[number],
+      up: THREE.Vector3,
+      lateral: number,
+      height: number,
+    ): THREE.Vector3 =>
+      sample.position
+        .clone()
+        .addScaledVector(sample.left, lateral)
+        .addScaledVector(up, height);
 
     for (let i = 0; i < samples.length; i += step) {
-      const s = samples[i];
-      up.crossVectors(s.tangent, s.left).normalize();
-      basis.makeBasis(s.left, up, s.tangent);
-      quaternion.setFromRotationMatrix(basis);
+      const a = samples[i];
+      const b = samples[(i + step) % samples.length];
+      upA.crossVectors(a.tangent, a.left).normalize();
+      upB.crossVectors(b.tangent, b.left).normalize();
 
-      // Road deck (a little wider than the asphalt, top at road height).
-      centre.copy(s.position);
-      centre.y -= 0.25;
-      physics.addStaticBox(
-        centre,
-        quaternion,
-        new THREE.Vector3(CONFIG.road.width / 2 + 1.2, 0.25, segLength / 2 + 0.7),
+      // Road deck prism: top exactly at spline height, a touch wider than
+      // the asphalt so the wheels never drop off its edge.
+      const deckHalf = CONFIG.road.width / 2 + 0.45;
+      physics.addStaticHull(
+        [
+          corner(a, upA, -deckHalf, 0), corner(a, upA, deckHalf, 0),
+          corner(a, upA, -deckHalf, -0.6), corner(a, upA, deckHalf, -0.6),
+          corner(b, upB, -deckHalf, 0), corner(b, upB, deckHalf, 0),
+          corner(b, upB, -deckHalf, -0.6), corner(b, upB, deckHalf, -0.6),
+        ],
         1,
       );
 
-      // Guardrails: low friction so the car slides along instead of sticking.
+      // Guardrail walls: tall (0..1.5 m) and thick, inner face at the
+      // visual rail line; low friction so a gentle scrape slides.
+      if (i % 4 !== 0) continue;
+      const bRail = samples[(i + 4) % samples.length];
+      upB.crossVectors(bRail.tangent, bRail.left).normalize();
       for (const side of [1, -1]) {
-        centre
-          .copy(s.position)
-          .addScaledVector(s.left, side * CONFIG.road.guardrailOffset);
-        centre.y += 0.45;
-        physics.addStaticBox(
-          centre,
-          quaternion,
-          new THREE.Vector3(0.18, 0.5, segLength / 2 + 0.7),
-          0.05,
+        const inner = side * (CONFIG.road.guardrailOffset - 0.3);
+        const outer = side * (CONFIG.road.guardrailOffset + 0.3);
+        physics.addStaticHull(
+          [
+            corner(a, upA, inner, -0.1), corner(a, upA, outer, -0.1),
+            corner(a, upA, inner, 1.5), corner(a, upA, outer, 1.5),
+            corner(bRail, upB, inner, -0.1), corner(bRail, upB, outer, -0.1),
+            corner(bRail, upB, inner, 1.5), corner(bRail, upB, outer, 1.5),
+          ],
+          0.02,
         );
       }
     }
@@ -308,11 +334,11 @@ function makeAsphaltTexture(): THREE.CanvasTexture {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#3c4046';
+  ctx.fillStyle = '#3a3f46';
   ctx.fillRect(0, 0, size, size);
   // Speckled aggregate so the surface doesn't look like flat plastic.
   for (let i = 0; i < 5200; i++) {
-    const shade = 46 + Math.random() * 42;
+    const shade = 40 + Math.random() * 38;
     ctx.fillStyle = `rgb(${shade},${shade + 3},${shade + 8})`;
     ctx.fillRect(Math.random() * size, Math.random() * size, 1.6, 1.6);
   }
@@ -329,7 +355,7 @@ function makeAsphaltTexture(): THREE.CanvasTexture {
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 }
 

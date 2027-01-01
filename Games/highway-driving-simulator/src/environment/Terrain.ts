@@ -42,9 +42,16 @@ export class Terrain {
     const rim = smoothstep(620, 940, distFromCentre) * 130;
 
     // Stay glued to the road near the asphalt, blend out to hills.
-    const blend = smoothstep(13, 120, distToRoad);
-    const shoulderDip = -0.35 * (1 - smoothstep(6, 16, distToRoad));
-    return roadY + shoulderDip + (hills + detail + rim) * blend;
+    const blend = smoothstep(16, 130, distToRoad);
+    const natural = roadY + (hills + detail + rim) * blend;
+    // Road corridor: force terrain below the asphalt/shoulder near the
+    // highway. The terrain grid (~7.4 m facets) is coarser than the road
+    // is wide, so without this, big grass triangles sliced across the
+    // asphalt and the road looked green. The shoulder apron mesh covers
+    // the seam; terrain rises back to natural height beyond it.
+    const corridor = smoothstep(9.5, 26, distToRoad);
+    const belowRoad = roadY - 0.85;
+    return belowRoad + (natural - belowRoad) * corridor;
   }
 
   private buildGround(): THREE.Mesh {
@@ -73,7 +80,7 @@ export class Terrain {
     const light = new THREE.Color(PALETTE.grassLight);
     const mid = new THREE.Color(PALETTE.grass);
     const dark = new THREE.Color(PALETTE.grassDark);
-    const dry = new THREE.Color(0xa8c256);
+    const dry = new THREE.Color(0x8fae52);
     const rock = new THREE.Color(PALETTE.mountainTan);
     const tmp = new THREE.Color();
 
@@ -86,7 +93,7 @@ export class Terrain {
       const patch = this.colourNoise.fbm(cx, cz, 1 / 90, 2);
 
       tmp.copy(mid).lerp(light, clamp(patch * 1.2 - 0.1, 0, 1));
-      if (patch > 0.72) tmp.lerp(dry, 0.45);
+      if (patch > 0.74) tmp.lerp(dry, 0.35);
       tmp.lerp(dark, smoothstep(26, 2, cy) * 0.35); // valley AO darkening
       tmp.lerp(rock, smoothstep(0.32, 0.62, slope) * 0.85); // steep = rocky
       tmp.lerp(new THREE.Color(PALETTE.mountainPeak), smoothstep(95, 150, cy) * 0.7);
@@ -97,7 +104,7 @@ export class Terrain {
         0,
         1,
       );
-      const ao = lerp(0.82, 1.05, sunFacing);
+      const ao = lerp(0.86, 1.02, sunFacing);
       for (let v = 0; v < 3; v++) {
         colours[(i + v) * 3] = tmp.r * ao;
         colours[(i + v) * 3 + 1] = tmp.g * ao;
@@ -127,7 +134,7 @@ export class Terrain {
     geometry.computeVertexNormals();
     paintMountainColours(geometry);
 
-    const material = flatMaterial({ roughness: 1, emissive: 0x3a3f45, emissiveIntensity: 0.42 });
+    const material = flatMaterial({ roughness: 1 });
     const count = CONFIG.world.mountainCount;
     const mesh = new THREE.InstancedMesh(geometry, material, count);
     const matrix = new THREE.Matrix4();
@@ -151,15 +158,29 @@ export class Terrain {
       const offset = side * rng.range(250, 410);
       this.spline.sampleAt(distance, offset, out);
       position.copy(out.position);
-      position.y = this.heightAt(position.x, position.z) - rng.range(20, 38);
-      const baseRadius = rng.range(95, 175);
+      // Sink the base well below the local terrain so the cone never
+      // floats: sample the ground under the base edge, not just centre.
+      const baseRadius0 = rng.range(95, 175);
+      let groundY = this.heightAt(position.x, position.z);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        groundY = Math.min(
+          groundY,
+          this.heightAt(
+            position.x + Math.cos(a) * baseRadius0 * 0.8,
+            position.z + Math.sin(a) * baseRadius0 * 0.8,
+          ),
+        );
+      }
+      position.y = groundY - rng.range(26, 44);
+      const baseRadius = baseRadius0;
       const height = baseRadius * rng.range(1.15, 1.7);
-      scale.set(baseRadius, height, baseRadius * rng.range(0.8, 1.1));
+      scale.set(baseRadius * rng.range(0.85, 1.25), height, baseRadius * rng.range(0.75, 1.05));
       euler.set(0, rng.range(0, Math.PI * 2), 0);
       quaternion.setFromEuler(euler);
       matrix.compose(position, quaternion, scale);
       mesh.setMatrixAt(i, matrix);
-      tint.setHSL(0.09, rng.range(0.02, 0.14), rng.range(0.55, 0.68));
+      tint.setHSL(0.08, rng.range(0.03, 0.12), rng.range(0.82, 0.97));
       mesh.setColorAt(i, tint);
     }
     mesh.instanceMatrix.needsUpdate = true;
@@ -183,6 +204,8 @@ function paintMountainColours(geometry: THREE.BufferGeometry): void {
     const y = pos.getY(i);
     const n = facetNoise.sample(pos.getX(i) * 3 + 10, pos.getZ(i) * 3 + 10, 1);
     tmp.copy(base).lerp(tan, n * 0.8);
+    // Green foothills where the mountain meets the meadows.
+    tmp.lerp(new THREE.Color(0x4c7a44), smoothstep(0.3, 0.05, y) * 0.75);
     tmp.lerp(peak, smoothstep(0.62, 0.92, y));
     colours[i * 3] = tmp.r;
     colours[i * 3 + 1] = tmp.g;

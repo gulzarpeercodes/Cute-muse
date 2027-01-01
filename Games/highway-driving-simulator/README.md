@@ -3,8 +3,7 @@
 A browser-based 3D highway driving game inspired by Assetto Corsa *No Hesi*:
 fast, flowing highway driving through a polished stylised low-poly world —
 faceted mountains, pine forests, rolling green hills, bright blue sky.
-The visual style follows Muhammad's two reference images (kept locally;
-not included in this repository).
+The visual style follows the reference images in `docs/reference/`.
 
 **Stack:** Three.js (3D) · TypeScript (game logic) · Vite (dev/build) ·
 Rapier.js (physics) · React (menus/HUD)
@@ -25,9 +24,14 @@ Rapier.js (physics) · React (menus/HUD)
   hemisphere fill light, distance fog and ACES tone mapping
 - A stylised red sports coupe (extruded body profile, glass cabin, spoiler,
   lights, mirrors, exhausts) with spinning wheels and steering front wheels
-- Arcade-but-weighty keyboard driving on a real Rapier physics body:
-  acceleration curve, speed-sensitive steering, subtle body roll/pitch,
+- Arcade-but-weighty keyboard driving on a real Rapier physics body
+  (120 Hz substeps, ground-detection raycasts, gravity when airborne):
+  smooth pedals, speed-sensitive steering, subtle body roll/pitch,
   handbrake slides, guardrail collision and scrape slowdown
+- Road-boundary game over: leave the highway or hit the guardrail hard and
+  the run ends with a GAME OVER screen (final score, distance, max speed,
+  Restart / Main menu). Score = 1 pt per metre + high-speed bonus, shown
+  live in the HUD
 - Smooth third-person chase camera with speed-aware field of view
   (plus a simple hood camera on `C`)
 - React start overlay + HUD with speedometer (km/h), gear indicator and FPS
@@ -106,8 +110,9 @@ src/
     math.ts                clamp/lerp/angle helpers
     random.ts              Seeded RNG + value noise (same world every load)
     geometry.ts            Painted/merged geometry + ribbon builders
-docs/                     Reference images + screenshots (kept locally,
-                          not in this repository)
+docs/
+  reference/               The two style-reference images
+  screenshots/             Milestone screenshots
 ```
 
 ### Which file controls what

@@ -82,7 +82,7 @@ export class Vegetation {
     const material = new THREE.MeshBasicMaterial({
       color: 0x14401c,
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.26,
       depthWrite: false,
     });
     const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
@@ -111,9 +111,10 @@ export class Vegetation {
     );
     const tiers: [number, number, number, number][] = [
       // radius, height, centreY, colour
-      [1.55, 2.6, 2.3, PALETTE.pineDark],
-      [1.2, 2.2, 3.7, PALETTE.pine],
-      [0.8, 1.8, 5.0, PALETTE.pineLight],
+      [1.6, 2.4, 2.1, PALETTE.pineDark],
+      [1.3, 2.2, 3.4, PALETTE.pineDark],
+      [0.98, 2.0, 4.6, PALETTE.pine],
+      [0.62, 1.7, 5.7, PALETTE.pineLight],
     ];
     const parts = [trunk];
     for (const [radius, height, y, colour] of tiers) {
@@ -129,7 +130,7 @@ export class Vegetation {
     for (let i = 0; i < CONFIG.world.pineCount; i++) {
       const position = this.scatter(11, 150);
       position.y -= 0.25;
-      tint.setHSL(0.36 + this.rng.range(-0.03, 0.03), 0.55, this.rng.range(0.42, 0.58));
+      tint.setHSL(0.36 + this.rng.range(-0.03, 0.03), 0.28, this.rng.range(0.8, 1.0));
       placements.push({ position, scale: this.rng.range(0.85, 1.9), tint: tint.clone() });
     }
     const group = new THREE.Group();
@@ -144,7 +145,7 @@ export class Vegetation {
       new THREE.CylinderGeometry(0.16, 0.3, 2.0, 6).translate(0, 1.0, 0),
       PALETTE.trunk,
     );
-    const canopyColours = [0x2fae4e, 0x57c93c, PALETTE.tealTree, 0x1d9e75];
+    const canopyColours = [0x35924b, 0x4da653, PALETTE.tealTree, 0x2b8a5e];
     const parts = [trunk];
     const blobs: [number, number, number, number][] = [
       [0, 3.4, 0, 1.9],
@@ -165,7 +166,7 @@ export class Vegetation {
     for (let i = 0; i < CONFIG.world.roundTreeCount; i++) {
       const position = this.scatter(16, 210);
       position.y -= 0.25;
-      tint.setHSL(0.35 + this.rng.range(-0.06, 0.02), 0.6, this.rng.range(0.45, 0.6));
+      tint.setHSL(0.35 + this.rng.range(-0.06, 0.02), 0.3, this.rng.range(0.82, 1.0));
       placements.push({ position, scale: this.rng.range(0.9, 1.8), tint: tint.clone() });
     }
     const group = new THREE.Group();
@@ -186,7 +187,7 @@ export class Vegetation {
     for (let i = 0; i < CONFIG.world.rockCount; i++) {
       const position = this.scatter(8.5, 90);
       position.y -= 0.15;
-      tint.setHSL(0.08, this.rng.range(0.02, 0.1), this.rng.range(0.5, 0.68));
+      tint.setHSL(0.08, this.rng.range(0.02, 0.1), this.rng.range(0.78, 0.98));
       placements.push({ position, scale: this.rng.range(0.35, 1.7), tint: tint.clone() });
     }
     return this.instanced(geometry, placements, true, 'rocks');
@@ -196,7 +197,7 @@ export class Vegetation {
     const tuft = new THREE.ConeGeometry(0.32, 0.65, 5);
     tuft.translate(0, 0.3, 0);
     jitterVertices(tuft, 0.06, this.rng);
-    paintGeometry(tuft, 0x63c93a);
+    paintGeometry(tuft, 0x4f9c40);
     const geometry = mergePainted([tuft]);
 
     const placements = [];
@@ -204,7 +205,7 @@ export class Vegetation {
     for (let i = 0; i < CONFIG.world.grassTuftCount; i++) {
       const position = this.scatter(7.6, 42);
       position.y -= 0.05;
-      tint.setHSL(0.3 + this.rng.range(-0.04, 0.04), 0.7, this.rng.range(0.42, 0.6));
+      tint.setHSL(0.3 + this.rng.range(-0.04, 0.04), 0.35, this.rng.range(0.8, 1.0));
       placements.push({ position, scale: this.rng.range(0.7, 1.6), tint: tint.clone() });
     }
     return this.instanced(geometry, placements, false, 'grass-tufts');

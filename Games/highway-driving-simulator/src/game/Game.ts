@@ -30,14 +30,18 @@ export class Game {
   private hudTimer = 0;
   private fpsSmoothed = 60;
   private disposed = false;
-  /** Demo mode (?demo=1): auto-start + auto-accelerate, for screenshots/tests. */
+  /** Demo mode (?demo=1): auto-start + auto-accelerate, for screenshots/tests.
+   *  ?demo=crash also steers into the guardrail to exercise game over. */
   private readonly demoMode: boolean;
+  private readonly demoCrash: boolean;
 
   constructor(
     container: HTMLElement,
     private readonly onHud: (snapshot: HudSnapshot) => void,
   ) {
-    this.demoMode = new URLSearchParams(window.location.search).has('demo');
+    const params = new URLSearchParams(window.location.search);
+    this.demoMode = params.has('demo');
+    this.demoCrash = params.get('demo') === 'crash';
     this.renderer = new Renderer(container);
     this.environment = new Environment(this.renderer.scene);
     this.cameraRig = new CameraRig(this.renderer.camera);
@@ -55,6 +59,8 @@ export class Game {
     this.cameraRig.snapTo(this.state.vehicle);
     this.state.phase = this.demoMode ? 'driving' : 'menu';
     this.emitHud();
+    // Test/debug hook: lets automated checks inspect simulation state.
+    (window as unknown as { __highwayGame?: Game }).__highwayGame = this;
 
     this.lastTime = performance.now();
     const loop = (time: number) => {
@@ -70,6 +76,36 @@ export class Game {
       this.state.phase = 'driving';
       this.emitHud();
     }
+  }
+
+  /** Game-over Restart button: fresh run from the start line. */
+  restart(): void {
+    if (!this.vehicle) return;
+    this.vehicle.controlsEnabled = true;
+    this.vehicle.resetToStart();
+    this.state.resetRun();
+    this.cameraRig.snapTo(this.state.vehicle);
+    this.state.phase = 'driving';
+    this.emitHud();
+  }
+
+  /** Game-over Main menu button: reset everything, back to the title. */
+  toMainMenu(): void {
+    if (!this.vehicle) return;
+    this.vehicle.controlsEnabled = true;
+    this.vehicle.resetToStart();
+    this.state.resetRun();
+    this.cameraRig.snapTo(this.state.vehicle);
+    this.state.phase = 'menu';
+    this.emitHud();
+  }
+
+  private triggerGameOver(): void {
+    if (this.state.phase !== 'driving' || !this.vehicle) return;
+    this.state.phase = 'gameover';
+    // Stop accepting driving inputs; the car brakes to a halt on its own.
+    this.vehicle.controlsEnabled = false;
+    this.emitHud();
   }
 
   private frame(time: number): void {
@@ -92,24 +128,38 @@ export class Game {
       this.cameraRig.snapTo(this.state.vehicle);
     }
 
-    if (this.state.phase === 'driving' && this.physics && this.vehicle) {
-      const driveInput = this.demoMode
-        ? { throttle: 1, brake: 0, steer: 0, handbrake: false }
-        : this.input.input;
+    const simulating =
+      (this.state.phase === 'driving' || this.state.phase === 'gameover') &&
+      this.physics &&
+      this.vehicle;
+    if (simulating && this.physics && this.vehicle) {
+      const driveInput =
+        this.state.phase === 'driving' && this.demoMode
+          ? {
+              throttle: 1,
+              brake: 0,
+              steer: this.demoCrash && this.state.elapsedSeconds > 2.5 ? -1 : 0,
+              handbrake: false,
+            }
+          : this.input.input;
 
-      // Fixed-timestep physics (60 Hz) regardless of display refresh rate.
+      // Fixed-timestep physics at 120 Hz regardless of display refresh
+      // rate: two substeps per 60 Hz tick keep the car from tunnelling
+      // through guardrails or bouncing on road-deck seams at top speed.
       this.accumulator += dt;
-      const step = 1 / 60;
+      const step = 1 / 120;
       let steps = 0;
-      while (this.accumulator >= step && steps < 4) {
+      while (this.accumulator >= step && steps < 8) {
         this.vehicle.fixedUpdate(step, driveInput);
         this.physics.step();
-        this.vehicle.postStep(step);
+        const crashed = this.vehicle.postStep(step);
+        if (crashed) this.triggerGameOver();
+        if (this.state.phase === 'driving') this.updateRunStats(step);
         this.accumulator -= step;
         steps++;
       }
-      if (steps === 4) this.accumulator = 0; // drop backlog after a hitch
-      this.state.elapsedSeconds += dt;
+      if (steps === 8) this.accumulator = 0; // drop backlog after a hitch
+      if (this.state.phase === 'driving') this.state.elapsedSeconds += dt;
     }
 
     this.cameraRig.update(dt, this.state.vehicle);
@@ -124,6 +174,16 @@ export class Game {
     }
   }
 
+  /** Score = 1 pt per metre + bonus for sustained speed over 100 km/h. */
+  private updateRunStats(dt: number): void {
+    const speedMs = Math.abs(this.state.vehicle.speedMs);
+    const speedKmh = speedMs * 3.6;
+    const run = this.state.run;
+    run.distanceM += speedMs * dt;
+    run.score += speedMs * dt + Math.max(0, speedKmh - 100) * 0.06 * dt * 10;
+    if (speedKmh > run.maxSpeedKmh) run.maxSpeedKmh = speedKmh;
+  }
+
   private emitHud(): void {
     const speed = this.state.vehicle.speedMs;
     this.onHud({
@@ -131,6 +191,9 @@ export class Game {
       speedKmh: Math.round(Math.abs(speed) * 3.6),
       gear: speed > 0.3 ? 'D' : speed < -0.3 ? 'R' : 'N',
       fps: Math.round(this.fpsSmoothed),
+      score: Math.floor(this.state.run.score),
+      distanceM: Math.floor(this.state.run.distanceM),
+      maxSpeedKmh: Math.round(this.state.run.maxSpeedKmh),
     });
   }
 

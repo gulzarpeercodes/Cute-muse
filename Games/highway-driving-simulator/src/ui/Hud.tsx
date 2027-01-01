@@ -10,6 +10,16 @@ export function Hud({ hud }: { hud: HudSnapshot }) {
         <span className="hud-fps">{hud.fps} FPS</span>
       </div>
 
+      <div className="hud-score">
+        <span className="hud-score-value">{hud.score.toLocaleString()}</span>
+        <span className="hud-score-label">score</span>
+        <span className="hud-distance">
+          {hud.distanceM < 1000
+            ? `${hud.distanceM} m`
+            : `${(hud.distanceM / 1000).toFixed(2)} km`}
+        </span>
+      </div>
+
       <div className="speedometer">
         <div className="speed-bar">
           <div

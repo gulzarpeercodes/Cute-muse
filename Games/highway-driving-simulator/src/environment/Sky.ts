@@ -22,10 +22,10 @@ export class Sky {
 
     this.group.add(this.buildDome());
 
-    const hemisphere = new THREE.HemisphereLight(0xbfe3ff, 0x5d9c46, 1.0);
+    const hemisphere = new THREE.HemisphereLight(0xcfe6f7, 0x6d8a5a, 0.85);
     this.group.add(hemisphere);
 
-    this.sun = new THREE.DirectionalLight(PALETTE.sun, 2.6);
+    this.sun = new THREE.DirectionalLight(PALETTE.sun, 2.35);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(CONFIG.rendering.shadowMapSize, CONFIG.rendering.shadowMapSize);
     const extent = CONFIG.rendering.shadowExtent;
@@ -104,7 +104,7 @@ export class Sky {
       parts.push(paintGeometry(puff, 0xffffff));
     }
     const geometry = mergePainted(parts);
-    const material = flatMaterial({ roughness: 1, emissive: 0xb8c8d8, emissiveIntensity: 0.3 });
+    const material = flatMaterial({ roughness: 1, emissive: 0x9fb4c4, emissiveIntensity: 0.22 });
     const count = CONFIG.world.cloudCount;
     const mesh = new THREE.InstancedMesh(geometry, material, count);
     const matrix = new THREE.Matrix4();

@@ -16,6 +16,7 @@ export class CameraRig {
   private smoothedYaw = 0;
   private readonly smoothedPosition = new THREE.Vector3();
   private readonly lookTarget = new THREE.Vector3();
+  private readonly smoothedLookTarget = new THREE.Vector3();
   private initialised = false;
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
@@ -56,8 +57,10 @@ export class CameraRig {
       return;
     }
 
-    // Chase: yaw follows the car with lag, distance/height grow with speed.
-    const yawLambda = lerp(5.5, 2.6, speedRatio);
+    // Chase: yaw follows the car with gentle lag (less at speed, so curves
+    // sweep smoothly), distance/height grow slightly with speed. All
+    // smoothing is exponential (frame-rate independent).
+    const yawLambda = lerp(4.2, 2.1, speedRatio);
     this.smoothedYaw = this.initialised
       ? lerpAngle(this.smoothedYaw, vehicle.yaw, dampFactor(yawLambda, dt))
       : vehicle.yaw;
@@ -72,17 +75,21 @@ export class CameraRig {
 
     if (!this.initialised) {
       this.smoothedPosition.copy(desired);
+      this.smoothedLookTarget.copy(vehicle.position);
       this.initialised = true;
     } else {
-      this.smoothedPosition.lerp(desired, dampFactor(9, dt));
+      this.smoothedPosition.lerp(desired, dampFactor(6.5, dt));
     }
     this.camera.position.copy(this.smoothedPosition);
 
+    // Look slightly ahead of the car along its heading, with the target
+    // itself smoothed so steering inputs don't jerk the view.
     const forward = new THREE.Vector3(Math.sin(vehicle.yaw), 0, Math.cos(vehicle.yaw));
     this.lookTarget
       .copy(vehicle.position)
-      .addScaledVector(forward, 7)
-      .add(new THREE.Vector3(0, 1.25, 0));
-    this.camera.lookAt(this.lookTarget);
+      .addScaledVector(forward, 6)
+      .add(new THREE.Vector3(0, 1.2, 0));
+    this.smoothedLookTarget.lerp(this.lookTarget, dampFactor(8, dt));
+    this.camera.lookAt(this.smoothedLookTarget);
   }
 }

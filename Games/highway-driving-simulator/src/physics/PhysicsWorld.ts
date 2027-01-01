@@ -20,7 +20,11 @@ export class PhysicsWorld {
 
   private constructor() {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-    this.world.timestep = 1 / 60;
+    // 120 Hz substeps (Game steps twice per 60 Hz tick): at 209 km/h the
+    // car moves ~0.48 m per substep, so it cannot tunnel through the
+    // guardrail or skip over road-deck seams.
+    this.world.timestep = 1 / 120;
+    this.world.numSolverIterations = 8;
   }
 
   static async create(): Promise<PhysicsWorld> {
@@ -55,6 +59,26 @@ export class PhysicsWorld {
     this.world.createCollider(collider, body);
   }
 
+  /**
+   * Add an immovable convex hull from world-space points. Used for road
+   * deck / guardrail segments: consecutive hulls share exact end faces, so
+   * the surface the car slides along has no sawtooth joints to catch on
+   * (overlapping boxes on a curve launched the car upwards).
+   */
+  addStaticHull(points: THREE.Vector3[], friction = 1): void {
+    const vertices = new Float32Array(points.length * 3);
+    points.forEach((pt, i) => {
+      vertices[i * 3] = pt.x;
+      vertices[i * 3 + 1] = pt.y;
+      vertices[i * 3 + 2] = pt.z;
+    });
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    const desc = RAPIER.ColliderDesc.convexHull(vertices);
+    if (!desc) throw new Error('convexHull collider failed');
+    desc.setFriction(friction).setRestitution(0);
+    this.world.createCollider(desc, body);
+  }
+
   /** Create the player's car body. Rotation is locked: the controller owns yaw. */
   createCarBody(position: THREE.Vector3, yaw: number): RAPIER.RigidBody {
     const q = new THREE.Quaternion().setFromAxisAngle(
@@ -70,11 +94,13 @@ export class PhysicsWorld {
         .setCcdEnabled(true)
         .enabledRotations(false, false, false),
     );
-    // Roughly the car's footprint: 1.8 m wide, 4.4 m long.
-    const collider = RAPIER.ColliderDesc.cuboid(0.9, 0.45, 2.2)
+    // Roughly the car's footprint: 1.8 m wide, 4.4 m long. Rounded corners
+    // so sliding along guardrail segment joints can't catch a sharp corner
+    // and wedge the car upwards.
+    const collider = RAPIER.ColliderDesc.roundCuboid(0.82, 0.37, 2.12, 0.08)
       .setTranslation(0, -0.1, 0)
-      .setFriction(0.2)
-      .setRestitution(0.05)
+      .setFriction(0)
+      .setRestitution(0)
       .setDensity(220);
     this.world.createCollider(collider, body);
     return body;
@@ -82,6 +108,32 @@ export class PhysicsWorld {
 
   step(): void {
     this.world.step();
+  }
+
+  /**
+   * Ground detection: cast a ray straight down and return the distance to
+   * the first collider hit (road deck), or null if nothing is below within
+   * `maxDistance`. The car's own body is excluded.
+   */
+  raycastDown(
+    origin: THREE.Vector3,
+    maxDistance: number,
+    excludeBody: RAPIER.RigidBody,
+  ): number | null {
+    const ray = new RAPIER.Ray(
+      { x: origin.x, y: origin.y, z: origin.z },
+      { x: 0, y: -1, z: 0 },
+    );
+    const hit = this.world.castRay(
+      ray,
+      maxDistance,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      excludeBody,
+    );
+    return hit ? hit.timeOfImpact : null;
   }
 
   dispose(): void {

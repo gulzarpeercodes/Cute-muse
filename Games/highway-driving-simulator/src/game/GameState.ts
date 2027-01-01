@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type GamePhase = 'loading' | 'menu' | 'driving' | 'paused';
+export type GamePhase = 'loading' | 'menu' | 'driving' | 'paused' | 'gameover';
 
 /**
  * Plain-data snapshot of the simulation, kept separate from rendering.
@@ -19,6 +19,18 @@ export interface VehicleState {
   roadDistance: number;
   /** Lateral offset from the road centre line (+ = left). */
   lateralOffset: number;
+  /** True while the ground-detection rays find the road under the car. */
+  grounded: boolean;
+}
+
+/** Stats for the current run, shown in the HUD and on the game-over screen. */
+export interface RunStats {
+  /** Points: 1 per metre driven + a bonus for sustained high speed. */
+  score: number;
+  /** Metres driven this run. */
+  distanceM: number;
+  /** Highest speed reached this run, km/h. */
+  maxSpeedKmh: number;
 }
 
 export class GameState {
@@ -30,8 +42,17 @@ export class GameState {
     steering: 0,
     roadDistance: 0,
     lateralOffset: 0,
+    grounded: true,
   };
+  readonly run: RunStats = { score: 0, distanceM: 0, maxSpeedKmh: 0 };
   elapsedSeconds = 0;
+
+  resetRun(): void {
+    this.run.score = 0;
+    this.run.distanceM = 0;
+    this.run.maxSpeedKmh = 0;
+    this.elapsedSeconds = 0;
+  }
 }
 
 /** Small read-only snapshot handed to the React HUD ~15x per second. */
@@ -40,4 +61,7 @@ export interface HudSnapshot {
   speedKmh: number;
   gear: 'D' | 'N' | 'R';
   fps: number;
+  score: number;
+  distanceM: number;
+  maxSpeedKmh: number;
 }

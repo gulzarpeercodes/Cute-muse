@@ -252,3 +252,129 @@ body,
     display: none;
   }
 }
+
+/* ----------------------------------------------------------- Score HUD */
+
+.hud-score {
+  position: absolute;
+  top: 16px;
+  right: 22px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 14px;
+  background: rgba(10, 26, 38, 0.5);
+  backdrop-filter: blur(6px);
+  color: #ffffff;
+}
+
+.hud-score-value {
+  font-size: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-score-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.hud-distance {
+  font-size: 15px;
+  font-weight: 700;
+  opacity: 0.92;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------ Game over */
+
+.overlay-gameover {
+  background: linear-gradient(
+    180deg,
+    rgba(40, 8, 8, 0.22) 0%,
+    rgba(30, 6, 6, 0.5) 100%
+  );
+}
+
+.gameover-kicker {
+  color: #ff8a7a;
+}
+
+.gameover-title {
+  font-size: clamp(40px, 8vw, 60px);
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  line-height: 1.05;
+  color: #ffffff;
+  text-shadow: 0 4px 24px rgba(120, 10, 0, 0.55);
+}
+
+.gameover-stats {
+  margin: 24px auto 4px;
+  display: grid;
+  gap: 12px;
+  width: fit-content;
+  min-width: 260px;
+}
+
+.gameover-stats > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 32px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.gameover-stats dt {
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.85;
+  text-align: left;
+}
+
+.gameover-stats dd {
+  font-size: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-unit {
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.gameover-actions {
+  margin-top: 24px;
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.gameover-actions .start-button {
+  margin-top: 0;
+}
+
+.menu-button {
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+  padding: 13px 34px;
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+  transition: transform 120ms ease, background 120ms ease;
+}
+
+.menu-button:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.22);
+}

@@ -3,6 +3,7 @@ import { Game } from './game/Game';
 import type { HudSnapshot } from './game/GameState';
 import { Hud } from './ui/Hud';
 import { StartOverlay } from './ui/StartOverlay';
+import { GameOverOverlay } from './ui/GameOverOverlay';
 
 /**
  * React shell: owns the canvas container and HUD state.
@@ -16,6 +17,9 @@ export default function App() {
     speedKmh: 0,
     gear: 'N',
     fps: 0,
+    score: 0,
+    distanceM: 0,
+    maxSpeedKmh: 0,
   });
 
   useEffect(() => {
@@ -36,13 +40,22 @@ export default function App() {
   const handleStart = useCallback(() => {
     gameRef.current?.startDriving();
   }, []);
+  const handleRestart = useCallback(() => {
+    gameRef.current?.restart();
+  }, []);
+  const handleMainMenu = useCallback(() => {
+    gameRef.current?.toMainMenu();
+  }, []);
 
-  const showOverlay = hud.phase !== 'driving';
+  const showOverlay = hud.phase !== 'driving' && hud.phase !== 'gameover';
 
   return (
     <div className="app">
       <div ref={containerRef} className="game-container" />
-      {hud.phase === 'driving' && <Hud hud={hud} />}
+      {(hud.phase === 'driving' || hud.phase === 'gameover') && <Hud hud={hud} />}
+      {hud.phase === 'gameover' && (
+        <GameOverOverlay hud={hud} onRestart={handleRestart} onMainMenu={handleMainMenu} />
+      )}
       {showOverlay && (
         <StartOverlay
           loading={hud.phase === 'loading'}

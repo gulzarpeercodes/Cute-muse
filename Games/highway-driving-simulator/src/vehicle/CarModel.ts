@@ -62,7 +62,7 @@ export class CarModel {
       flatShading: true,
     });
     const glass = new THREE.MeshStandardMaterial({
-      color: 0x14202e,
+      color: 0x101a26,
       roughness: 0.12,
       metalness: 0.6,
       flatShading: true,
@@ -151,6 +151,17 @@ export class CarModel {
     // Mirrors
     addBox([0.2, 0.11, 0.09], [0.96, 1.02, 0.72], paint);
     addBox([0.2, 0.11, 0.09], [-0.96, 1.02, 0.72], paint);
+
+    // Front splitter, rear diffuser, side stripes, door handles
+    addBox([1.86, 0.09, 0.42], [0, 0.16, 2.22], darkTrim);
+    addBox([1.7, 0.16, 0.3], [0, 0.2, -2.28], darkTrim);
+    for (const x of [0.94, -0.94]) {
+      addBox([0.03, 0.1, 2.9], [x, 0.62, -0.1], chrome);
+      addBox([0.03, 0.05, 0.34], [x, 0.82, -0.55], darkTrim);
+    }
+    // Bonnet vents
+    addBox([0.34, 0.04, 0.7], [0.42, 0.84, 1.45], darkTrim, -0.06);
+    addBox([0.34, 0.04, 0.7], [-0.42, 0.84, 1.45], darkTrim, -0.06);
 
     // Exhaust tips
     for (const x of [0.55, -0.55]) {
