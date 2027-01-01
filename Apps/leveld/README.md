@@ -41,10 +41,35 @@ Android and iOS, built with React Native + Expo + TypeScript, with Supabase
 - Your data is private: database rules (Row Level Security) mean each user
   can only ever see their own goals
 
+## What Phase 2 includes
+
+- **Level titles:** Novice → Explorer → Apprentice → Adept → Specialist →
+  Expert → Master → Grandmaster → Legend, with a level-up celebration when
+  completing a goal crosses into a new level
+- **Attributes:** Strength, Intelligence, Discipline, Knowledge,
+  Consistency and Creativity. Completing a goal trains the attribute its
+  category maps to (Fitness → Strength, Reading → Knowledge, …), finishing
+  on time also trains Consistency, and finishing anything trains a little
+  Discipline. Shown with progress bars on your Profile
+- **Achievements:** 12 badges (First Goal, Seven-Day Streak, 30-Day
+  Discipline, Reading Master, Fitness Warrior, 100 Tasks, Level 10, …),
+  checked automatically after completing goals, logging progress and
+  claiming rewards; locked ones show how close you are
+- **Rewards tab:** Unlocked (finished, ready to claim), Upcoming (past
+  halfway), Locked (still working) and Claimed sections, built from the
+  personal reward on each goal. Claiming is saved in the database
+- **Streaks:** current + longest streak on Home and Profile, and a
+  "streak at risk" warning on Home if you have not logged progress today
+- The tab bar stays at five (Home, Goals, Create, Rewards, Profile);
+  Progress now opens from Profile, since Rewards is used more often
+
+Phase 2 needs one extra database step: run `supabase/phase2.sql` in the
+Supabase SQL Editor **after** `supabase/schema.sql` (see setup below).
+Until it is run, Phase 1 features keep working and Phase 2 data simply
+does not save yet.
+
 ## What is NOT done yet
 
-- **Phase 2:** attributes (Strength, Intelligence, Discipline, …),
-  achievements/badges, locked/unlocked/claimed reward sections, richer streaks
 - **Phase 3:** analytics charts, contribution calendar, weekly/monthly reports
 - **Phase 4:** social profiles, friends, leaderboards, Progress Twin matching
 - **Phase 5:** challenges, Boss Battles, AI assistant, Year Wrapped
@@ -70,6 +95,9 @@ and the free **Expo Go** app on your phone (App Store / Play Store).
 2. Open the file `supabase/schema.sql` from this folder, copy everything,
    paste it into the SQL Editor, and click **Run**.
 3. You should see "Success". This creates the tables and the privacy rules.
+4. Then do the same with `supabase/phase2.sql` (Phase 2: attributes,
+   achievements, reward claiming). Always run `schema.sql` first and
+   `phase2.sql` second.
 
 ### 3. Connect the app to your Supabase
 
@@ -110,17 +138,18 @@ leveld/
 │   ├── index.tsx         Front door: sends you to login / onboarding / app
 │   ├── auth/           login, register, forgot-password
 │   ├── onboarding.tsx    Username, interests, first goal
-│   ├── (tabs)/           Home, Goals, Create, Progress, Profile
+│   ├── (tabs)/           Home, Goals, Create, Rewards, Profile (+ Progress via Profile)
 │   └── goal/[id].tsx     One goal: log progress, complete, edit, delete
 ├── src/
-│   ├── lib/              supabase.ts (backend connection), xp.ts (XP rules)
-│   ├── services/         auth.ts and goals.ts — all database calls live here
+│   ├── lib/              supabase.ts, xp.ts, attributes.ts, achievements.ts
+│   ├── services/         auth.ts, goals.ts, progression.ts — database calls
 │   ├── providers/        AuthProvider: who is logged in, everywhere
 │   ├── components/       Reusable UI: buttons, cards, progress bars
 │   ├── theme/            White/black colours for light and dark mode
 │   ├── constants.ts      Categories, durations, motivation lines
 │   └── types.ts          Shapes of Profile, Goal, etc.
-├── supabase/schema.sql   Database tables + privacy rules (run once)
+├── supabase/schema.sql   Phase 1 tables + privacy rules (run first)
+├── supabase/phase2.sql   Phase 2 additions (run second)
 └── docs/ARCHITECTURE.md  Why things were built this way
 ```
 
@@ -133,8 +162,8 @@ Phases 2–5 without a rewrite.
 
 | Phase | What it adds |
 |---|---|
-| 1 (this) | Architecture, auth, onboarding, navigation, dashboard, goals, basic XP, database |
-| 2 | Levels polish, attributes, achievements, reward sections, streaks |
+| 1 | Architecture, auth, onboarding, navigation, dashboard, goals, basic XP, database |
+| 2 (this) | Level titles, attributes, achievements, reward sections, streaks |
 | 3 | Analytics, progress calendar, weekly/monthly reports |
 | 4 | Social profiles, friends, leaderboards, Progress Twin |
 | 5 | Challenges, Boss Battles, AI assistant, Year Wrapped |

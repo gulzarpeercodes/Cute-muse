@@ -1,5 +1,8 @@
 import { supabase } from '../lib/supabase';
-import { promisedXp, xpAwardForGoal } from '../lib/xp';
+import { levelFromXp, promisedXp, xpAwardForGoal } from '../lib/xp';
+import { awardAttributes, evaluateAchievements } from './progression';
+import type { AttributeGain } from '../lib/attributes';
+import type { AchievementDef } from '../lib/achievements';
 import { isoDate } from '../constants';
 import type { Goal, GoalInput, GoalProgress, Profile, XpEvent } from '../types';
 
@@ -78,23 +81,47 @@ export async function logProgress(
     .update({ current_progress: next }).eq('id', goal.id).select().single();
   if (error) throw error;
 
-  await touchStreak(profile);
+  const streak = await touchStreak(profile);
+  // Streak achievements can unlock from logging progress, not only from
+  // completing goals. Failures here must not block logging progress.
+  try {
+    await evaluateAchievements({
+      ...profile,
+      current_streak: streak.current,
+      longest_streak: streak.longest,
+    });
+  } catch { /* achievements are checked again on next completion */ }
   return data as Goal;
 }
 
-async function touchStreak(profile: Profile): Promise<void> {
+async function touchStreak(
+  profile: Profile,
+): Promise<{ current: number; longest: number }> {
   const today = isoDate(new Date());
-  if (profile.last_activity_date === today) return;
+  if (profile.last_activity_date === today) {
+    return { current: profile.current_streak, longest: profile.longest_streak };
+  }
   const yesterday = isoDate(new Date(Date.now() - 86400000));
   const streak = profile.last_activity_date === yesterday ? profile.current_streak + 1 : 1;
+  const longest = Math.max(profile.longest_streak, streak);
   await supabase.from('profiles').update({
     current_streak: streak,
-    longest_streak: Math.max(profile.longest_streak, streak),
+    longest_streak: longest,
     last_activity_date: today,
   }).eq('id', profile.id);
+  return { current: streak, longest };
 }
 
-export interface CompletionResult { xpEarned: number; note: string | null }
+export interface CompletionResult {
+  xpEarned: number;
+  note: string | null;
+  attributeGains: AttributeGain[];
+  achievementsUnlocked: AchievementDef[];
+  levelBefore: number;
+  levelAfter: number;
+  leveledUp: boolean;
+  newLevelTitle: string;
+}
 
 // Completes a goal and awards XP under the anti-exploit rules in lib/xp.ts.
 // The xp_events table has a unique index per goal, so a goal can never
@@ -126,6 +153,33 @@ export async function completeGoal(profile: Profile, goal: Goal): Promise<Comple
     if (profileError) throw profileError;
   }
 
-  await touchStreak(profile);
-  return { xpEarned: award.xp, note: award.note };
+  const streak = await touchStreak(profile);
+  const newTotalXp = profile.total_xp + award.xp;
+  const levelBefore = levelFromXp(profile.total_xp);
+  const levelAfter = levelFromXp(newTotalXp);
+
+  // Phase 2: attribute points + achievement checks. These never undo the
+  // completion above; if phase2.sql has not been run they simply no-op.
+  let attributeGains: AttributeGain[] = [];
+  let achievementsUnlocked: AchievementDef[] = [];
+  try {
+    attributeGains = (await awardAttributes(profile, goal)).gains;
+  } catch { /* shown as no gains; completion itself already saved */ }
+  try {
+    achievementsUnlocked = await evaluateAchievements(
+      { ...profile, current_streak: streak.current, longest_streak: streak.longest },
+      newTotalXp,
+    );
+  } catch { /* checked again on next progress/completion */ }
+
+  return {
+    xpEarned: award.xp,
+    note: award.note,
+    attributeGains,
+    achievementsUnlocked,
+    levelBefore: levelBefore.level,
+    levelAfter: levelAfter.level,
+    leveledUp: levelAfter.level > levelBefore.level,
+    newLevelTitle: levelAfter.title,
+  };
 }

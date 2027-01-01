@@ -8,8 +8,8 @@ import { EmptyState, ErrorText, ProgressBar, Screen, Subtitle, Title } from '../
 import { radius, spacing, useColors } from '../../src/theme';
 import type { Goal, GoalProgress, XpEvent } from '../../src/types';
 
-// Phase 1 progress: real numbers from your own data only.
-// Charts, attributes and reports arrive in Phases 2-3.
+// Progress: real numbers from your own data only. Attributes and
+// achievements live on Profile; deeper reports arrive in Phase 3.
 export default function Progress() {
   const c = useColors();
   const { session, profile } = useAuth();
@@ -59,7 +59,7 @@ export default function Progress() {
 
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
         <Text style={{ color: c.text, fontWeight: '700' }}>
-          Level {level.level} — {level.xpNeededForNext - level.xpIntoLevel} XP to next level
+          Level {level.level} · {level.title} — {level.xpNeededForNext - level.xpIntoLevel} XP to next level
         </Text>
         <ProgressBar percent={level.progressPercent} />
       </View>

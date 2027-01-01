@@ -9,6 +9,7 @@ export function xpForNextLevel(level: number): number {
 
 export interface LevelInfo {
   level: number;
+  title: string;
   xpIntoLevel: number;
   xpNeededForNext: number;
   progressPercent: number;
@@ -24,6 +25,7 @@ export function levelFromXp(totalXp: number): LevelInfo {
   const needed = xpForNextLevel(level);
   return {
     level,
+    title: levelTitle(level),
     xpIntoLevel: remaining,
     xpNeededForNext: needed,
     progressPercent: Math.min(100, Math.round((remaining / needed) * 100)),
@@ -77,4 +79,18 @@ export function xpAwardForGoal(
     note = `Daily XP cap (${DAILY_XP_CAP}) reached. Come back tomorrow to earn more.`;
   }
   return { xp, note };
+}
+
+// Sophisticated rank titles, one band per stretch of levels.
+const LEVEL_TITLES: [number, string][] = [
+  [30, 'Legend'], [20, 'Grandmaster'], [15, 'Master'], [10, 'Expert'],
+  [7, 'Specialist'], [5, 'Adept'], [3, 'Apprentice'], [2, 'Explorer'],
+  [1, 'Novice'],
+];
+
+export function levelTitle(level: number): string {
+  for (const [min, title] of LEVEL_TITLES) {
+    if (level >= min) return title;
+  }
+  return 'Novice';
 }

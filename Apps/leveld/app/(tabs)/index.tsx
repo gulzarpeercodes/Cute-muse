@@ -50,7 +50,7 @@ export default function Dashboard() {
     >
       <View>
         <Subtitle>{greeting}{profile?.username ? `, ${profile.username}` : ''}</Subtitle>
-        <Title>Level {level.level}</Title>
+        <Title>Level {level.level} · {level.title}</Title>
       </View>
 
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
@@ -63,8 +63,16 @@ export default function Dashboard() {
         <ProgressBar percent={level.progressPercent} />
         <View style={styles.row}>
           <Text style={{ color: c.muted }}>Daily progress: {dailyPercent}%</Text>
-          <Text style={{ color: c.muted }}>Streak: {profile?.current_streak ?? 0} day{(profile?.current_streak ?? 0) === 1 ? '' : 's'}</Text>
+          <Text style={{ color: c.muted }}>
+            Streak: {profile?.current_streak ?? 0} day{(profile?.current_streak ?? 0) === 1 ? '' : 's'}
+            {' '}(best {profile?.longest_streak ?? 0})
+          </Text>
         </View>
+        {(profile?.current_streak ?? 0) > 0 && profile?.last_activity_date !== today ? (
+          <Text style={{ color: c.danger, fontWeight: '600' }}>
+            Your {profile?.current_streak}-day streak is at risk — log some progress today to protect it.
+          </Text>
+        ) : null}
       </View>
 
       <View style={[styles.card, { backgroundColor: c.accent, borderColor: c.accent }]}>

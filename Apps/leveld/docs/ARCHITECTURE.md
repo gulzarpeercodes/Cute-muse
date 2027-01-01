@@ -1,4 +1,4 @@
-# LEVELD — Architecture decisions (Phase 1)
+# LEVELD — Architecture decisions (Phases 1–2)
 
 ## Stack choices and why
 
@@ -73,3 +73,26 @@ private goals are never exposed by default.
   the authoring environment); JSON configs were validated and the code was
   reviewed, but the first `npm install && npx expo start` on Muhammad's
   machine is the real first run.
+
+
+## Phase 2 additions
+
+- **Attributes** live as a `jsonb` map on `profiles` (`attributes`), updated
+  by `services/progression.ts` using the pure mapping in
+  `lib/attributes.ts`. JSONB avoids six near-empty columns and lets new
+  attributes be added without a migration; the app normalises missing keys
+  to 0.
+- **Achievements** are defined in code (`lib/achievements.ts`) and only
+  unlocks are stored (`user_achievements`, primary key user+key, own-rows
+  RLS). Definitions in code means titles/descriptions can evolve without
+  data migrations; evaluation runs after goal completion, progress logging
+  and reward claiming, from real stats (completed goals, progress entries,
+  streaks, level, XP, category counts, claimed rewards).
+- **Rewards** are not a separate table: they derive from each goal's
+  `personal_reward` plus `status` and the new `reward_claimed_at`
+  timestamp. One source of truth, no sync bugs.
+- **Graceful degradation:** if `supabase/phase2.sql` has not been run yet,
+  Phase 2 reads return empty and writes no-op (claiming a reward explains
+  what to run), so a Phase 1 database never breaks the app.
+- **Navigation:** Rewards replaced Progress in the five-tab bar; Progress
+  remains reachable from Profile (`href: null` tab).

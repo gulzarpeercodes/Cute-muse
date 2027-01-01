@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../src/providers/AuthProvider';
@@ -7,6 +8,10 @@ import { levelFromXp } from '../../src/lib/xp';
 import { CATEGORIES } from '../../src/constants';
 import { Button, Chip, ErrorText, Screen, Subtitle, TextField, Title } from '../../src/components/ui';
 import { spacing, useColors } from '../../src/theme';
+import { normalizeAttributes } from '../../src/lib/attributes';
+import { computeStats, listAchievements } from '../../src/services/progression';
+import { AchievementsCard, AttributesCard } from '../../src/components/Progression';
+import type { UserStats } from '../../src/lib/achievements';
 
 export default function Profile() {
   const c = useColors();
@@ -17,6 +22,18 @@ export default function Profile() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [unlockedKeys, setUnlockedKeys] = useState<Set<string>>(new Set());
+  const [stats, setStats] = useState<UserStats | null>(null);
+
+  useFocusEffect(useCallback(() => {
+    if (!session || !profile) return;
+    Promise.all([listAchievements(session.user.id), computeStats(profile)])
+      .then(([achievements, userStats]) => {
+        setUnlockedKeys(new Set(achievements.map((a) => a.achievement_key)));
+        setStats(userStats);
+      })
+      .catch(() => { /* profile editing still works without Phase 2 data */ });
+  }, [session, profile]));
 
   useEffect(() => {
     setUsername(profile?.username ?? '');
@@ -52,8 +69,15 @@ export default function Profile() {
     <Screen>
       <Title>{profile?.username ?? 'Profile'}</Title>
       <Subtitle>
-        Level {level.level} · {profile?.total_xp ?? 0} XP · {profile?.email ?? ''}
+        Level {level.level} · {level.title} · {profile?.total_xp ?? 0} XP · {profile?.email ?? ''}
       </Subtitle>
+      <Subtitle>
+        Streak: {profile?.current_streak ?? 0} day{(profile?.current_streak ?? 0) === 1 ? '' : 's'}
+        {' '}· Longest: {profile?.longest_streak ?? 0} days
+      </Subtitle>
+      <AttributesCard attributes={normalizeAttributes(profile?.attributes)} />
+      <AchievementsCard unlockedKeys={unlockedKeys} stats={stats} />
+      <Button label="View progress" variant="ghost" onPress={() => router.push('/(tabs)/progress')} />
       <ErrorText message={error} />
       {saved ? <Subtitle>Saved.</Subtitle> : null}
       <TextField label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" />

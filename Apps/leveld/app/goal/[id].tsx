@@ -6,6 +6,8 @@ import {
   completeGoal, deleteGoal, getGoal, logProgress, setGoalStatus,
 } from '../../src/services/goals';
 import { daysLeft, goalPercent } from '../../src/components/GoalCard';
+import { ATTRIBUTE_LABELS } from '../../src/lib/attributes';
+import { claimReward } from '../../src/services/progression';
 import {
   Button, EmptyState, ErrorText, ProgressBar, Screen, Subtitle, TextField, Title,
 } from '../../src/components/ui';
@@ -73,7 +75,7 @@ export default function GoalDetail() {
         </Text>
         <Text style={{ color: left < 0 && isActive ? c.danger : c.muted }}>
           {goal.status === 'completed'
-            ? 'Completed. Reward unlocked.'
+            ? goal.reward_claimed_at ? 'Completed. Reward claimed.' : 'Completed. Reward unlocked.'
             : goal.status === 'paused'
               ? 'Paused'
               : left < 0 ? `${-left} days overdue (deadline ${goal.deadline})`
@@ -140,14 +142,42 @@ export default function GoalDetail() {
               const result = await completeGoal(profile, goal);
               await refreshProfile();
               await load();
-              setCelebration(
-                `Goal complete. +${result.xpEarned} XP` +
-                (goal.personal_reward ? ` — now go claim your reward: ${goal.personal_reward}` : '') +
-                (result.note ? `\n${result.note}` : ''),
-              );
+              const lines = [`Goal complete. +${result.xpEarned} XP`];
+              if (result.leveledUp) {
+                lines.push(`LEVEL UP! You are now Level ${result.levelAfter} · ${result.newLevelTitle}`);
+              }
+              if (result.attributeGains.length > 0) {
+                lines.push(
+                  'Attributes: ' + result.attributeGains
+                    .map((g) => `${ATTRIBUTE_LABELS[g.key]} +${g.points}`).join(' · '),
+                );
+              }
+              for (const a of result.achievementsUnlocked) {
+                lines.push(`Achievement unlocked: ${a.title}`);
+              }
+              if (goal.personal_reward) {
+                lines.push(`Reward unlocked: ${goal.personal_reward} — claim it below or in Rewards.`);
+              }
+              if (result.note) lines.push(result.note);
+              setCelebration(lines.join('\n'));
             })}
           />
         </>
+      ) : null}
+
+      {goal.status === 'completed' && goal.personal_reward && !goal.reward_claimed_at ? (
+        <Button
+          label={`Claim reward: ${goal.personal_reward}`}
+          loading={busy}
+          onPress={() => run(async () => {
+            await claimReward(goal.id);
+            await load();
+            setCelebration(`Reward claimed: ${goal.personal_reward}. You earned it.`);
+          })}
+        />
+      ) : null}
+      {goal.status === 'completed' && goal.reward_claimed_at ? (
+        <Subtitle>Reward claimed. Well earned.</Subtitle>
       ) : null}
 
       {goal.status !== 'completed' ? (
