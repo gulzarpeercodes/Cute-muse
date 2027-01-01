@@ -1,113 +1,262 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useAuth } from '../../src/providers/AuthProvider';
-import { listGoals, listProgress, listXpEvents } from '../../src/services/goals';
+import {
+  RANGE_DAYS, addDaysTo, buildReport, dailyActivity, fetchAnalytics,
+  monthBounds, rangeStats, startOfDay, streakHistory, weekBounds,
+  type AnalyticsData, type RangeKey,
+} from '../../src/services/analytics';
 import { levelFromXp } from '../../src/lib/xp';
-import { EmptyState, ErrorText, ProgressBar, Screen, Subtitle, Title } from '../../src/components/ui';
+import {
+  ATTRIBUTE_KEYS, ATTRIBUTE_LABELS, attributePercent, normalizeAttributes,
+} from '../../src/lib/attributes';
+import {
+  Chip, EmptyState, ErrorText, ProgressBar, Screen, Subtitle, Title,
+} from '../../src/components/ui';
+import { BarChart, Card, ContributionCalendar, ReportCard } from '../../src/components/Analytics';
 import { radius, spacing, useColors } from '../../src/theme';
-import type { Goal, GoalProgress, XpEvent } from '../../src/types';
 
-// Progress: real numbers from your own data only. Attributes and
-// achievements live on Profile; deeper reports arrive in Phase 3.
+// Phase 3: analytics dashboard. Every number comes from real goals,
+// goal_progress and xp_events rows (see services/analytics.ts).
 export default function Progress() {
   const c = useColors();
   const { session, profile } = useAuth();
-  const [goals, setGoals] = useState<Goal[]>([]);
-  const [progress, setProgress] = useState<GoalProgress[]>([]);
-  const [xpEvents, setXpEvents] = useState<XpEvent[]>([]);
+  const [data, setData] = useState<AnalyticsData | null>(null);
+  const [range, setRange] = useState<RangeKey>('week');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(useCallback(() => {
     if (!session) return;
-    Promise.all([listGoals(session.user.id), listProgress(session.user.id), listXpEvents(session.user.id)])
-      .then(([g, p, x]) => { setGoals(g); setProgress(p); setXpEvents(x); })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load progress.'))
+    setError(null);
+    fetchAnalytics(session.user.id)
+      .then(setData)
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load your analytics.'))
       .finally(() => setLoading(false));
   }, [session]));
 
   const level = levelFromXp(profile?.total_xp ?? 0);
-  const completed = goals.filter((g) => g.status === 'completed').length;
-  const completionPercent = goals.length === 0 ? 0 : Math.round((completed / goals.length) * 100);
+  const attributes = normalizeAttributes(profile?.attributes);
 
-  // Activity in the last 7 days, counted from real progress entries.
-  const last7 = Array.from({ length: 7 }, (_, i) => {
-    const day = new Date(); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() - (6 - i));
-    const count = progress.filter((p) => {
-      const d = new Date(p.created_at); d.setHours(0, 0, 0, 0);
-      return d.getTime() === day.getTime();
-    }).length;
-    return { label: 'SMTWTFS'[day.getDay()], count };
-  });
-  const maxCount = Math.max(1, ...last7.map((d) => d.count));
+  const view = useMemo(() => {
+    if (!data) return null;
+    const today = startOfDay();
+    const tomorrow = addDaysTo(today, 1);
+    const days = RANGE_DAYS[range];
+    const from = addDaysTo(today, -(days - 1));
+    const stats = rangeStats(data, from, tomorrow);
+    const activity = dailyActivity(data, days);
+    const todayStats = rangeStats(data, today, tomorrow);
 
-  const stats: [string, string][] = [
-    ['Level', String(level.level)],
-    ['Total XP', String(profile?.total_xp ?? 0)],
-    ['Goals completed', `${completed} / ${goals.length}`],
-    ['Completion rate', `${completionPercent}%`],
-    ['Current streak', `${profile?.current_streak ?? 0} days`],
-    ['Longest streak', `${profile?.longest_streak ?? 0} days`],
-  ];
+    const completedTotal = data.goals.filter((g) => g.status === 'completed').length;
+    const completionPercent = data.goals.length === 0
+      ? 0
+      : Math.round((completedTotal / data.goals.length) * 100);
+
+    // Bars: per-day for week/month, per-month for year.
+    const activityBars = range === 'year'
+      ? Array.from({ length: 12 }, (_, i) => {
+          const monthStart = new Date(today.getFullYear(), today.getMonth() - (11 - i), 1);
+          const monthEnd = new Date(today.getFullYear(), today.getMonth() - (10 - i), 1);
+          const inMonth = activity.filter(
+            (d) => d.date >= monthStart && d.date < monthEnd,
+          );
+          return {
+            label: 'JFMAMJJASOND'[monthStart.getMonth()],
+            value: inMonth.reduce((sum, d) => sum + d.entries, 0),
+          };
+        })
+      : activity.map((d) => ({
+          label: range === 'week' ? 'SMTWTFS'[d.date.getDay()] : String(d.date.getDate()),
+          value: d.entries,
+        }));
+    const xpBars = range === 'year'
+      ? Array.from({ length: 12 }, (_, i) => {
+          const monthStart = new Date(today.getFullYear(), today.getMonth() - (11 - i), 1);
+          const monthEnd = new Date(today.getFullYear(), today.getMonth() - (10 - i), 1);
+          const inMonth = activity.filter(
+            (d) => d.date >= monthStart && d.date < monthEnd,
+          );
+          return {
+            label: 'JFMAMJJASOND'[monthStart.getMonth()],
+            value: inMonth.reduce((sum, d) => sum + d.xp, 0),
+          };
+        })
+      : activity.map((d) => ({
+          label: range === 'week' ? 'SMTWTFS'[d.date.getDay()] : String(d.date.getDate()),
+          value: d.xp,
+        }));
+
+    const thisWeek = weekBounds();
+    const lastWeek = { from: addDaysTo(thisWeek.from, -7), to: thisWeek.from };
+    const thisMonth = monthBounds();
+    const lastMonthDate = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    const lastMonth = monthBounds(lastMonthDate);
+
+    return {
+      stats, todayStats, activityBars, xpBars, completionPercent,
+      completedTotal,
+      heatmap: dailyActivity(data, 16 * 7),
+      streak: streakHistory(data),
+      reports: [
+        buildReport(data, 'This week', thisWeek.from, thisWeek.to),
+        buildReport(data, 'Last week', lastWeek.from, lastWeek.to),
+        buildReport(data, 'This month', thisMonth.from, thisMonth.to),
+        buildReport(data, 'Last month', lastMonth.from, lastMonth.to),
+      ],
+    };
+  }, [data, range]);
+
+  const rangeLabel = range === 'week' ? 'last 7 days' : range === 'month' ? 'last 30 days' : 'last 12 months';
+  const topAttribute = ATTRIBUTE_KEYS.reduce(
+    (best, key) => (attributes[key] > attributes[best] ? key : best),
+    ATTRIBUTE_KEYS[0],
+  );
 
   return (
     <Screen>
       <Title>Progress</Title>
+      <Subtitle>Your real numbers — no estimates, no fake data.</Subtitle>
       <ErrorText message={error} />
       {loading ? <ActivityIndicator color={c.text} /> : null}
 
-      <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+      <Card>
         <Text style={{ color: c.text, fontWeight: '700' }}>
           Level {level.level} · {level.title} — {level.xpNeededForNext - level.xpIntoLevel} XP to next level
         </Text>
         <ProgressBar percent={level.progressPercent} />
-      </View>
+        <Text style={{ color: c.muted }}>
+          {profile?.total_xp ?? 0} XP total · streak {profile?.current_streak ?? 0} day
+          {(profile?.current_streak ?? 0) === 1 ? '' : 's'} (best {profile?.longest_streak ?? 0})
+        </Text>
+      </Card>
 
-      <View style={styles.grid}>
-        {stats.map(([label, value]) => (
-          <View key={label} style={[styles.stat, { backgroundColor: c.surface, borderColor: c.border }]}>
-            <Text style={{ color: c.text, fontSize: 22, fontWeight: '800' }}>{value}</Text>
-            <Text style={{ color: c.muted, fontSize: 12 }}>{label}</Text>
+      {view && !loading ? (
+        <>
+          <View style={styles.chips}>
+            {(['week', 'month', 'year'] as RangeKey[]).map((key) => (
+              <Chip
+                key={key}
+                label={key === 'week' ? 'Week' : key === 'month' ? 'Month' : 'Year'}
+                selected={range === key}
+                onPress={() => setRange(key)}
+              />
+            ))}
           </View>
-        ))}
-      </View>
 
-      <Text style={[styles.heading, { color: c.text }]}>Last 7 days</Text>
-      <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-        <View style={styles.bars}>
-          {last7.map((d, i) => (
-            <View key={i} style={styles.barColumn}>
-              <View style={[styles.bar, { backgroundColor: c.accent, height: 8 + (d.count / maxCount) * 64 }]} />
-              <Text style={{ color: c.muted, fontSize: 11 }}>{d.label}</Text>
-            </View>
-          ))}
-        </View>
-        <Subtitle>Each bar is progress you logged that day.</Subtitle>
-      </View>
+          <View style={styles.grid}>
+            {([
+              ['XP earned', `${view.stats.xpEarned}`],
+              ['Goals completed', `${view.stats.goalsCompleted}`],
+              ['Active days', `${view.stats.activeDays} / ${RANGE_DAYS[range]}`],
+              ['Progress logged', `${view.stats.progressEntries}`],
+              ['Completion rate', `${view.completionPercent}%`],
+              ['Goals done overall', `${view.completedTotal} / ${data?.goals.length ?? 0}`],
+            ] as [string, string][]).map(([label, value]) => (
+              <View key={label} style={[styles.stat, { backgroundColor: c.surface, borderColor: c.border }]}>
+                <Text style={{ color: c.text, fontSize: 22, fontWeight: '800' }}>{value}</Text>
+                <Text style={{ color: c.muted, fontSize: 12 }}>{label} · {rangeLabel}</Text>
+              </View>
+            ))}
+          </View>
 
-      <Text style={[styles.heading, { color: c.text }]}>XP history</Text>
-      {xpEvents.length === 0 && !loading
-        ? <EmptyState title="No XP yet" body="Complete your first goal to earn XP." />
-        : xpEvents.map((e) => (
-          <View key={e.id} style={[styles.row, { borderBottomColor: c.border }]}>
-            <Text style={{ color: c.text }}>{e.reason === 'goal_completed' ? 'Goal completed' : e.reason}</Text>
-            <Text style={{ color: c.muted }}>
-              +{e.amount} XP · {new Date(e.created_at).toLocaleDateString()}
+          <Card title="Today">
+            {view.todayStats.progressEntries === 0 && view.todayStats.goalsCompleted === 0
+              ? <Subtitle>Nothing logged yet today. One small step protects your streak.</Subtitle>
+              : (
+                <Text style={{ color: c.text }}>
+                  {view.todayStats.progressEntries} progress log
+                  {view.todayStats.progressEntries === 1 ? '' : 's'} ·{' '}
+                  {view.todayStats.goalsCompleted} goal
+                  {view.todayStats.goalsCompleted === 1 ? '' : 's'} completed ·{' '}
+                  {view.todayStats.xpEarned} XP earned
+                </Text>
+              )}
+          </Card>
+
+          <Card title={range === 'year' ? 'Activity by month' : 'Daily activity'}>
+            <BarChart data={view.activityBars} unit="Each bar is progress you logged." />
+          </Card>
+
+          <Card title={range === 'year' ? 'XP by month' : 'XP per day'}>
+            <BarChart data={view.xpBars} unit="XP earned from completed goals." />
+          </Card>
+
+          <Text style={[styles.heading, { color: c.text }]}>Consistency</Text>
+          <Card title="Contribution calendar">
+            <ContributionCalendar activity={view.heatmap} weeks={16} />
+            <Subtitle>Darker squares are days you logged more progress or earned XP.</Subtitle>
+          </Card>
+
+          <Card title="Streak history">
+            <Text style={{ color: c.text }}>
+              Current {profile?.current_streak ?? 0} days · longest ever{' '}
+              {Math.max(profile?.longest_streak ?? 0, view.streak.longestRun)} days ·{' '}
+              {view.streak.activeDayKeys.size} active days in the last year
             </Text>
-          </View>
-        ))}
+            <View style={styles.recentRow}>
+              {view.streak.recentDays.map((day) => (
+                <View key={day.key} style={styles.recentDay}>
+                  <View style={[
+                    styles.dot,
+                    { backgroundColor: day.active ? c.accent : c.border },
+                  ]} />
+                  <Text style={{ color: c.muted, fontSize: 10 }}>{day.label}</Text>
+                </View>
+              ))}
+            </View>
+            <Subtitle>Your last 14 days. Filled dots are active days.</Subtitle>
+          </Card>
+
+          <Text style={[styles.heading, { color: c.text }]}>Attributes</Text>
+          <Card>
+            <Text style={{ color: c.muted }}>
+              Strongest right now: {ATTRIBUTE_LABELS[topAttribute]} ({attributes[topAttribute]} pts).
+              Gains below are from goals completed in the {rangeLabel}.
+            </Text>
+            {ATTRIBUTE_KEYS.map((key) => (
+              <View key={key} style={{ gap: 4 }}>
+                <View style={styles.row}>
+                  <Text style={{ color: c.text, fontWeight: '600' }}>{ATTRIBUTE_LABELS[key]}</Text>
+                  <Text style={{ color: c.muted }}>
+                    {attributes[key]} pts
+                    {view.stats.attributeGains[key] > 0
+                      ? ` · +${view.stats.attributeGains[key]} this period`
+                      : ''}
+                  </Text>
+                </View>
+                <ProgressBar percent={attributePercent(attributes[key])} />
+              </View>
+            ))}
+          </Card>
+
+          <Text style={[styles.heading, { color: c.text }]}>Reports</Text>
+          {view.reports.map((report) => (
+            <Card key={report.label}>
+              <ReportCard report={report} streak={profile?.current_streak ?? 0} />
+            </Card>
+          ))}
+
+          {data && data.goals.length === 0 ? (
+            <EmptyState
+              title="No goals yet"
+              body="Create your first goal and this dashboard will start filling with your real progress."
+            />
+          ) : null}
+        </>
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
+  chips: { flexDirection: 'row', gap: spacing.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   stat: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, width: '48%', gap: 2 },
   heading: { fontSize: 20, fontWeight: '800', marginTop: spacing.sm },
-  bars: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', height: 96 },
-  barColumn: { alignItems: 'center', gap: 6, flex: 1 },
-  bar: { width: 18, borderRadius: 6 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: spacing.sm, borderBottomWidth: 1 },
+  row: { flexDirection: 'row', justifyContent: 'space-between' },
+  recentRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  recentDay: { alignItems: 'center', gap: 4, flex: 1 },
+  dot: { width: 14, height: 14, borderRadius: 7 },
 });

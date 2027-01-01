@@ -1,4 +1,4 @@
-# LEVELD — Architecture decisions (Phases 1–2)
+# LEVELD — Architecture decisions (Phases 1–3)
 
 ## Stack choices and why
 
@@ -96,3 +96,23 @@ private goals are never exposed by default.
   what to run), so a Phase 1 database never breaks the app.
 - **Navigation:** Rewards replaced Progress in the five-tab bar; Progress
   remains reachable from Profile (`href: null` tab).
+
+## Phase 3 additions
+
+- **Analytics is read-only and derived:** `services/analytics.ts` fetches
+  the last 365 days of `goal_progress` + `xp_events` (date-filtered,
+  needed columns only) plus all goals, then computes range stats,
+  daily activity, reports and streak runs in pure functions. No new
+  tables or SQL — the append-only logs from Phase 1 were designed for
+  this, and derived numbers can never disagree with the source rows.
+- **Charts are plain Views** (`components/Analytics.tsx`): bar charts and
+  a GitHub-style contribution calendar in the black/grey brand scale
+  (inverted in dark mode). No chart library keeps the bundle small and
+  the design exactly on-brand.
+- **Local-day bucketing:** activity is grouped by the user's local date,
+  not UTC, so an evening log counts on the day it felt like.
+- **Attribute growth per period** is recomputed from goals completed in
+  that period using the same `lib/attributes.ts` rules that awarded the
+  points, so reports stay consistent without storing snapshots.
+- **Home teaser:** one small date-filtered query pair powers the
+  "This week" card linking to Progress; navigation is unchanged.

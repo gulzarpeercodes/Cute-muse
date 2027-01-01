@@ -8,7 +8,7 @@ progress, earn XP, and level up as a person. It is not an ordinary habit
 tracker — the long-term vision adds attributes, achievements, boss battles,
 friends, leaderboards and an AI coach (see the roadmap below).
 
-This folder contains **Phase 1 only**: the foundation. One codebase for
+This folder contains **Phases 1–3**: the foundation, progression, and analytics. One codebase for
 Android and iOS, built with React Native + Expo + TypeScript, with Supabase
 (PostgreSQL) as the backend for accounts and cloud data.
 
@@ -68,9 +68,28 @@ Supabase SQL Editor **after** `supabase/schema.sql` (see setup below).
 Until it is run, Phase 1 features keep working and Phase 2 data simply
 does not save yet.
 
+## What Phase 3 includes
+
+- **Analytics dashboard** (Progress, opened from Profile or the "This
+  week" card on Home): Week / Month / Year tabs showing XP earned, goals
+  completed, active days, progress logged and completion rate — all
+  computed from your real goals, progress logs and XP history
+- **Charts:** daily activity bars (7 or 30 days), XP per day, and monthly
+  bars for the year view, drawn with plain views (no chart library)
+- **Contribution calendar:** a GitHub-style heatmap of your last 16 weeks;
+  darker squares are busier days, with a Less/More legend and your total
+  active days
+- **Streak history:** current and longest streak, active days in the last
+  year, and a dot for each of your last 14 days
+- **Attribute summary:** your strongest attribute, every attribute's
+  points, and how much each grew in the selected period
+- **Weekly and monthly reports:** this week / last week / this month /
+  last month cards (goals completed, XP, most active day, best category,
+  streak, completion rate), with honest "no activity yet" states
+- No new database step: Phase 3 reads the tables you already have
+
 ## What is NOT done yet
 
-- **Phase 3:** analytics charts, contribution calendar, weekly/monthly reports
 - **Phase 4:** social profiles, friends, leaderboards, Progress Twin matching
 - **Phase 5:** challenges, Boss Battles, AI assistant, Year Wrapped
 - Profile picture upload, sub-tasks/milestones, push notifications
@@ -163,8 +182,8 @@ Phases 2–5 without a rewrite.
 | Phase | What it adds |
 |---|---|
 | 1 | Architecture, auth, onboarding, navigation, dashboard, goals, basic XP, database |
-| 2 (this) | Level titles, attributes, achievements, reward sections, streaks |
-| 3 | Analytics, progress calendar, weekly/monthly reports |
+| 2 | Level titles, attributes, achievements, reward sections, streaks |
+| 3 (this) | Analytics, progress calendar, weekly/monthly reports |
 | 4 | Social profiles, friends, leaderboards, Progress Twin |
 | 5 | Challenges, Boss Battles, AI assistant, Year Wrapped |
 

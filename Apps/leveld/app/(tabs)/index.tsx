@@ -1,8 +1,9 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../../src/providers/AuthProvider';
 import { listGoals } from '../../src/services/goals';
+import { weekTeaser } from '../../src/services/analytics';
 import { levelFromXp } from '../../src/lib/xp';
 import { isoDate, motivationForToday } from '../../src/constants';
 import { GoalCard, goalPercent } from '../../src/components/GoalCard';
@@ -17,6 +18,7 @@ export default function Dashboard() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [teaser, setTeaser] = useState<{ xpThisWeek: number; activeDaysThisWeek: number } | null>(null);
 
   const load = useCallback(async () => {
     if (!session) return;
@@ -24,6 +26,7 @@ export default function Dashboard() {
     try {
       await refreshProfile();
       setGoals(await listGoals(session.user.id));
+      weekTeaser(session.user.id).then(setTeaser).catch(() => setTeaser(null));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load your goals.');
     } finally { setLoading(false); }
@@ -80,6 +83,21 @@ export default function Dashboard() {
           {motivationForToday()}
         </Text>
       </View>
+
+      {teaser ? (
+        <Pressable
+          onPress={() => router.push('/(tabs)/progress')}
+          style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
+        >
+          <View style={styles.row}>
+            <Text style={{ color: c.text, fontWeight: '700' }}>This week</Text>
+            <Text style={{ color: c.muted }}>View analytics →</Text>
+          </View>
+          <Text style={{ color: c.muted }}>
+            {teaser.xpThisWeek} XP earned · {teaser.activeDaysThisWeek} active day{teaser.activeDaysThisWeek === 1 ? '' : 's'}
+          </Text>
+        </Pressable>
+      ) : null}
 
       <ErrorText message={error} />
       {loading && goals.length === 0 ? <ActivityIndicator color={c.text} /> : null}
