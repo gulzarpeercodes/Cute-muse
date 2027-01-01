@@ -64,4 +64,6 @@ export interface HudSnapshot {
   score: number;
   distanceM: number;
   maxSpeedKmh: number;
+  /** Why the run ended (shown on the game-over screen). */
+  gameOverReason: 'boundary' | 'traffic';
 }

@@ -16,7 +16,11 @@ export function GameOverOverlay({ hud, onRestart, onMainMenu }: Props) {
   return (
     <div className="overlay overlay-gameover">
       <div className="overlay-card gameover-card">
-        <p className="overlay-kicker gameover-kicker">Run ended — you left the highway</p>
+        <p className="overlay-kicker gameover-kicker">
+          {hud.gameOverReason === 'traffic'
+            ? 'Run ended — you hit traffic'
+            : 'Run ended — you left the highway'}
+        </p>
         <h1 className="gameover-title">GAME OVER</h1>
 
         <dl className="gameover-stats">

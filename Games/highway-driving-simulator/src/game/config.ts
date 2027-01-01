@@ -62,6 +62,35 @@ export const CONFIG = {
     fogFar: 1150,
   },
 
+  traffic: {
+    /**
+     * Active density preset. Change this one value ('easy' | 'medium' |
+     * 'hard') to retune traffic — no system rewrite needed. A future
+     * difficulty menu only has to set this (or call
+     * TrafficSystem.setDensity) before a run.
+     */
+    density: 'medium' as 'easy' | 'medium' | 'hard',
+    presets: {
+      easy: { targetCount: 10 },
+      medium: { targetCount: 20 },
+      hard: { targetCount: 28 },
+    },
+    /** Hard cap on pooled traffic vehicles (mobile performance guard). */
+    maxVehicles: 28,
+    /** Spawn window ahead of the player (m): far enough to avoid pop-in
+     *  (fog starts at 200 m), close enough to keep the pool small. */
+    spawnAheadMin: 420,
+    spawnAheadMax: 640,
+    /** Initial traffic is spread over this window ahead at run start. */
+    initialAheadMin: 90,
+    initialAheadMax: 620,
+    /** Despawn when this far behind / ahead of the player (m). */
+    despawnBehind: 220,
+    despawnAhead: 820,
+    /** Never spawn closer than this ahead of the player (m). */
+    minSpawnGapFromPlayer: 70,
+  },
+
   world: {
     terrainSize: 1900,
     terrainSegments: 256,

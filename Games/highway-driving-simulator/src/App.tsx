@@ -20,6 +20,7 @@ export default function App() {
     score: 0,
     distanceM: 0,
     maxSpeedKmh: 0,
+    gameOverReason: 'boundary',
   });
 
   useEffect(() => {

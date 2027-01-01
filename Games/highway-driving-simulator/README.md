@@ -36,7 +36,7 @@ Rapier.js (physics) · React (menus/HUD)
   (plus a simple hood camera on `C`)
 - React start overlay + HUD with speedometer (km/h), gear indicator and FPS
 
-**Not in this milestone** (planned later): traffic, multiplayer, leaderboards,
+**Not in this milestone** (planned later): multiplayer, leaderboards,
 car customisation, cockpit interior, touch controls.
 
 ## Milestone 01.5 — visual polish
@@ -51,6 +51,40 @@ bands, two-tone shoulders, W-beam guardrails, reflective-feel markings,
 two cloud variants with shaded undersides, and a detailed coupe (clearcoat
 paint, glasshouse pillars, segmented lights, split-spoke wheels with brake
 discs/calipers).
+
+## Milestone 02 — AI traffic
+
+Endless same-direction traffic on the player's side of the highway (the two
+right-hand lanes: slow lane by the edge line, fast lane by the double-yellow
+centre line — no oncoming traffic):
+
+- **Seven vehicle types** — sedans, sports cars, hatchbacks, SUVs, pickup
+  trucks, buses and heavy trucks — each with its own dimensions, colours,
+  wheels/windows/lights and cruising-speed range (trucks/buses slowest,
+  sports cars fastest, all slower than the player's top speed). Models are
+  merged-geometry and pooled, so spawning allocates nothing.
+- **Lane-based AI** in road space (spline arc-length + lateral offset, so
+  curves just work): per-vehicle target speeds, car-following with realistic
+  gaps, smooth acceleration/braking (brake lights brighten), and occasional
+  gradual lane changes with indicators, only when the target lane is clear
+  for the whole manoeuvre. Wide vehicles (bus/truck) stay in the slow lane.
+  Traffic also brakes for a slower player ahead, so crashes are avoidable.
+- **Endless generation:** vehicles spawn 420–640 m ahead (beyond clear view,
+  no pop-in, never in the player's face) in collision-free slots and despawn
+  far behind. Density is configurable in `src/game/config.ts`
+  (`traffic.density`: `'easy'` 10 / `'medium'` 20 / `'hard'` 28 vehicles) —
+  a future difficulty menu only has to set that value.
+- **Collision:** hitting a traffic vehicle (oriented-box test using real
+  vehicle dimensions, slightly forgiving) ends the run through the existing
+  GAME OVER screen, with the reason shown. Threading between lanes without
+  touching is safe.
+- Traffic is kinematic on the spline (no per-car physics bodies) and the
+  whole update costs ~0.02–0.04 ms/frame at medium/hard density in Node
+  tests, so the 144 FPS desktop feel is preserved.
+
+Traffic code lives in `src/traffic/` (`TrafficSystem`, `TrafficSpawner`,
+`TrafficAI`, `LaneManager`, `TrafficCollision`, `VehicleModels`,
+`TrafficVehicle`), separate from player physics/scoring/game-over.
 
 ## How to run it
 
@@ -116,6 +150,14 @@ src/
     InputManager.ts        Keyboard → normalised driving axes
   camera/
     CameraRig.ts           Chase + hood camera modes, speed-aware FOV
+  traffic/
+    TrafficSystem.ts       Pooled traffic orchestration + player collision hook
+    TrafficSpawner.ts      Endless spawn/despawn, density presets
+    TrafficAI.ts           Car-following, lane changes, braking for player
+    LaneManager.ts         Lane layout derived from road config
+    TrafficCollision.ts    Oriented-box player/traffic collision
+    VehicleModels.ts       7 low-poly traffic vehicle types (merged geometry)
+    TrafficVehicle.ts      Pooled vehicle state + spline movement + lights
   ui/
     Hud.tsx                Speedometer, gear, FPS
     StartOverlay.tsx       Title / pause menu
@@ -169,18 +211,16 @@ generated from a seeded RNG, so it looks identical on every load.
 - **Cockpit camera:** `CameraRig` already switches modes (`chase`, `hood`);
   a first-person cockpit mode is one more branch plus an interior model.
 - **Real vehicle physics:** see the upgrade path above.
-- **Traffic:** `RoadSpline.sampleAt(distance, lateralOffset)` gives any
-  system a position/heading on a lane; traffic cars can spawn and drive
-  along the spline, and `nearestSample()` maps world positions back to
-  road coordinates.
+- **Traffic:** done in Milestone 02 (see above), built on
+  `RoadSpline.sampleAt(distance, lateralOffset)`.
 - **Multiplayer:** simulation state lives in `GameState` as plain data,
   separate from rendering; input is normalised into axes in `InputManager`,
   so remote players' inputs/state can drive additional cars the same way.
 - **Mobile:** input axes are device-agnostic, so touch pedals/steering can
   feed the same `DriveInput` without touching the vehicle code.
 
-## Suggested next milestone (Milestone 02)
+## Suggested next milestone (Milestone 03)
 
-Traffic cars driving the highway (lane following + simple avoidance) and a
-near-miss/combo scoring system — the core No Hesi gameplay loop — plus
-touch controls so it plays on phones.
+Near-miss/combo scoring for threading through traffic — the core No Hesi
+gameplay loop — plus touch controls so it plays on phones, and a difficulty
+selection (the easy/medium/hard traffic presets already exist in config).

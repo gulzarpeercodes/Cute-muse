@@ -6,6 +6,7 @@ import { InputManager } from '../input/InputManager';
 import { CameraRig } from '../camera/CameraRig';
 import { GameState, HudSnapshot } from './GameState';
 import { clamp } from '../utils/math';
+import { TrafficSystem } from '../traffic/TrafficSystem';
 
 /**
  * Top-level game orchestration: builds the world, runs the fixed-timestep
@@ -23,6 +24,9 @@ export class Game {
   private readonly cameraRig: CameraRig;
   private physics: PhysicsWorld | null = null;
   private vehicle: VehicleController | null = null;
+  /** Milestone 02 AI traffic (kinematic, pooled). Public for tests/debug. */
+  traffic: TrafficSystem | null = null;
+  private gameOverReason: 'boundary' | 'traffic' = 'boundary';
 
   private rafId = 0;
   private lastTime = 0;
@@ -56,6 +60,9 @@ export class Game {
       this.state.vehicle,
     );
     this.renderer.scene.add(this.vehicle.model.group);
+    this.traffic = new TrafficSystem(this.environment.spline);
+    this.renderer.scene.add(this.traffic.group);
+    this.traffic.reset(this.state.vehicle);
     this.cameraRig.snapTo(this.state.vehicle);
     this.state.phase = this.demoMode ? 'driving' : 'menu';
     this.emitHud();
@@ -72,7 +79,12 @@ export class Game {
   }
 
   startDriving(): void {
-    if (this.state.phase === 'menu' || this.state.phase === 'paused') {
+    if (this.state.phase === 'menu') {
+      // Fresh traffic distribution for the run (menu traffic was ambient).
+      this.traffic?.reset(this.state.vehicle);
+      this.state.phase = 'driving';
+      this.emitHud();
+    } else if (this.state.phase === 'paused') {
       this.state.phase = 'driving';
       this.emitHud();
     }
@@ -84,6 +96,7 @@ export class Game {
     this.vehicle.controlsEnabled = true;
     this.vehicle.resetToStart();
     this.state.resetRun();
+    this.traffic?.reset(this.state.vehicle);
     this.cameraRig.snapTo(this.state.vehicle);
     this.state.phase = 'driving';
     this.emitHud();
@@ -95,13 +108,15 @@ export class Game {
     this.vehicle.controlsEnabled = true;
     this.vehicle.resetToStart();
     this.state.resetRun();
+    this.traffic?.reset(this.state.vehicle);
     this.cameraRig.snapTo(this.state.vehicle);
     this.state.phase = 'menu';
     this.emitHud();
   }
 
-  private triggerGameOver(): void {
+  private triggerGameOver(reason: 'boundary' | 'traffic' = 'boundary'): void {
     if (this.state.phase !== 'driving' || !this.vehicle) return;
+    this.gameOverReason = reason;
     this.state.phase = 'gameover';
     // Stop accepting driving inputs; the car brakes to a halt on its own.
     this.vehicle.controlsEnabled = false;
@@ -125,6 +140,7 @@ export class Game {
     }
     if (this.input.resetRequested && this.vehicle && this.state.phase === 'driving') {
       this.vehicle.resetToRoad();
+      this.traffic?.clearNearPlayer(this.state.vehicle);
       this.cameraRig.snapTo(this.state.vehicle);
     }
 
@@ -162,6 +178,13 @@ export class Game {
       if (this.state.phase === 'driving') this.state.elapsedSeconds += dt;
     }
 
+    // Traffic runs in menu (ambient), driving and game-over (world keeps
+    // moving); pause freezes it. Collision only counts while driving.
+    if (this.traffic && this.state.phase !== 'paused' && this.state.phase !== 'loading') {
+      const hit = this.traffic.update(dt, this.state.vehicle, this.state.phase === 'driving');
+      if (hit) this.triggerGameOver('traffic');
+    }
+
     this.cameraRig.update(dt, this.state.vehicle);
     this.environment.update(dt, this.state.vehicle.position);
     this.renderer.render();
@@ -194,6 +217,7 @@ export class Game {
       score: Math.floor(this.state.run.score),
       distanceM: Math.floor(this.state.run.distanceM),
       maxSpeedKmh: Math.round(this.state.run.maxSpeedKmh),
+      gameOverReason: this.gameOverReason,
     });
   }
 
