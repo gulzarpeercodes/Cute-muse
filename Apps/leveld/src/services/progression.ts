@@ -6,6 +6,7 @@ import {
 import { ACHIEVEMENTS, type AchievementDef, type UserStats } from '../lib/achievements';
 import { levelFromXp } from '../lib/xp';
 import type { Goal, Profile, UserAchievement } from '../types';
+import { createFeedEvent } from './social';
 
 // Phase 2 tables/columns only exist after supabase/phase2.sql is run.
 // Until then these functions degrade gracefully (return empty / warn)
@@ -79,6 +80,10 @@ export async function evaluateAchievements(
   if (error) {
     if (isMissingPhase2(error)) return [];
     throw error;
+  }
+  // Phase 4: share unlocks to the feed at the user's chosen visibility.
+  for (const a of newly) {
+    await createFeedEvent(profile, 'achievement', `Unlocked ${a.title}`, a.description);
   }
   return newly;
 }

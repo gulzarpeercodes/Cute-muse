@@ -17,6 +17,8 @@ export default function RootLayout() {
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="goal/[id]" options={{ headerShown: true, title: 'Goal' }} />
+        <Stack.Screen name="user/[username]" options={{ headerShown: true, title: 'Profile' }} />
+        <Stack.Screen name="messages/[userId]" options={{ headerShown: true, title: 'Messages' }} />
       </Stack>
     </AuthProvider>
   );

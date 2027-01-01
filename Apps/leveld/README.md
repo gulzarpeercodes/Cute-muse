@@ -88,9 +88,38 @@ does not save yet.
   streak, completion rate), with honest "no activity yet" states
 - No new database step: Phase 3 reads the tables you already have
 
+## What Phase 4 includes
+
+- **Social tab** (Feed / Friends / Leaderboards / Progress Twin); the tab
+  bar is now six: Home, Goals, Create, Rewards, Social, Profile
+- **Public or private profile** (Profile → Privacy & Social): display
+  name, bio, country. A public profile shows only username, level/title,
+  XP, streak, achievements and attributes — never your email or goals.
+  Private profiles are visible only to accepted friends, and private
+  users can send friend requests but not receive them
+- **Friends:** search public profiles by username, send/accept/decline
+  requests, remove friends, block users (they can no longer request,
+  message or see you) and report users
+- **Activity feed:** goal completions, achievement unlocks and level-ups
+  from you and your friends, at the visibility each person chose
+  (public / friends / private — set in Profile), with ♥ reactions
+- **Messages:** simple 1-to-1 chat between accepted friends only,
+  respecting blocks and your "who can message me" setting
+- **Leaderboards:** Global / Country / Friends, Weekly / Monthly
+  (season) / All-time, ranked by XP, achievements or consistency.
+  Only public profiles appear — going private removes you from every board
+- **Progress Twin:** opt-in matching (needs a public profile) based on
+  shared improvement areas, similar level and streak, shown as a
+  compatibility %. Connect sends a friend request; turn it off any time
+  to leave matching
+
+Phase 4 needs one extra database step: run `supabase/phase4.sql` in the
+Supabase SQL Editor **after** `supabase/schema.sql` and
+`supabase/phase2.sql`. Until it is run, earlier phases keep working and
+the Social tab explains what to run.
+
 ## What is NOT done yet
 
-- **Phase 4:** social profiles, friends, leaderboards, Progress Twin matching
 - **Phase 5:** challenges, Boss Battles, AI assistant, Year Wrapped
 - Profile picture upload, sub-tasks/milestones, push notifications
 - Publishing to the App Store / Play Store (needs your developer accounts;
@@ -169,6 +198,7 @@ leveld/
 │   └── types.ts          Shapes of Profile, Goal, etc.
 ├── supabase/schema.sql   Phase 1 tables + privacy rules (run first)
 ├── supabase/phase2.sql   Phase 2 additions (run second)
+├── supabase/phase4.sql   Phase 4 social additions (run third)
 └── docs/ARCHITECTURE.md  Why things were built this way
 ```
 
@@ -183,8 +213,8 @@ Phases 2–5 without a rewrite.
 |---|---|
 | 1 | Architecture, auth, onboarding, navigation, dashboard, goals, basic XP, database |
 | 2 | Level titles, attributes, achievements, reward sections, streaks |
-| 3 (this) | Analytics, progress calendar, weekly/monthly reports |
-| 4 | Social profiles, friends, leaderboards, Progress Twin |
+| 3 | Analytics, progress calendar, weekly/monthly reports |
+| 4 (this) | Social profiles, friends, feed, messages, leaderboards, Progress Twin |
 | 5 | Challenges, Boss Battles, AI assistant, Year Wrapped |
 
 Each phase is built and tested before the next begins, so working features

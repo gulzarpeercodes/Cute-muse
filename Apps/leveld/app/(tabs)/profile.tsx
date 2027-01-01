@@ -12,12 +12,20 @@ import { normalizeAttributes } from '../../src/lib/attributes';
 import { computeStats, listAchievements } from '../../src/services/progression';
 import { AchievementsCard, AttributesCard } from '../../src/components/Progression';
 import type { UserStats } from '../../src/lib/achievements';
+import type { MessagePrivacy, Visibility } from '../../src/types';
 
 export default function Profile() {
   const c = useColors();
   const router = useRouter();
   const { session, profile, refreshProfile } = useAuth();
   const [username, setUsername] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [bio, setBio] = useState('');
+  const [country, setCountry] = useState('');
+  const [isPublic, setIsPublic] = useState(false);
+  const [visibility, setVisibility] = useState<Visibility>('friends');
+  const [messagePrivacy, setMessagePrivacy] = useState<MessagePrivacy>('friends');
+  const [twinOptIn, setTwinOptIn] = useState(false);
   const [interests, setInterests] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -37,6 +45,13 @@ export default function Profile() {
 
   useEffect(() => {
     setUsername(profile?.username ?? '');
+    setDisplayName(profile?.display_name ?? '');
+    setBio(profile?.bio ?? '');
+    setCountry(profile?.country ?? '');
+    setIsPublic(profile?.is_public ?? false);
+    setVisibility(profile?.achievement_visibility ?? 'friends');
+    setMessagePrivacy(profile?.message_privacy ?? 'friends');
+    setTwinOptIn(profile?.twin_opt_in ?? false);
     setInterests(profile?.interests ?? []);
   }, [profile]);
 
@@ -52,7 +67,16 @@ export default function Profile() {
     if (username.trim().length < 3) { setError('Username needs at least 3 characters.'); return; }
     setLoading(true); setError(null); setSaved(false);
     try {
-      await updateProfile(session.user.id, { username: username.trim(), interests });
+      await updateProfile(session.user.id, {
+        username: username.trim(), interests,
+        display_name: displayName.trim() || null,
+        bio: bio.trim() || null,
+        country: country.trim() || null,
+        is_public: isPublic,
+        achievement_visibility: visibility,
+        message_privacy: messagePrivacy,
+        twin_opt_in: twinOptIn && isPublic,
+      });
       await refreshProfile();
       setSaved(true);
     } catch (e) {
@@ -81,6 +105,47 @@ export default function Profile() {
       <ErrorText message={error} />
       {saved ? <Subtitle>Saved.</Subtitle> : null}
       <TextField label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" />
+      <TextField label="Display name" value={displayName} onChangeText={setDisplayName} />
+      <TextField label="Bio" value={bio} onChangeText={setBio} multiline
+        placeholder="What are you working toward?" />
+      <TextField label="Country" value={country} onChangeText={setCountry}
+        placeholder="e.g. India" />
+      <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
+        PRIVACY & SOCIAL
+      </Text>
+      <Subtitle>
+        Your goals are always private. A public profile shows only your
+        username, level, XP, streak, achievements and attributes — never
+        your email or goals.
+      </Subtitle>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <Chip label="Private profile" selected={!isPublic} onPress={() => setIsPublic(false)} />
+        <Chip label="Public profile" selected={isPublic} onPress={() => setIsPublic(true)} />
+      </View>
+      <Subtitle>Who sees your achievements, level-ups and goal completions?</Subtitle>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {(['public', 'friends', 'private'] as Visibility[]).map((v) => (
+          <Chip key={v} label={v[0].toUpperCase() + v.slice(1)}
+            selected={visibility === v} onPress={() => setVisibility(v)} />
+        ))}
+      </View>
+      <Subtitle>Who can message you?</Subtitle>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <Chip label="Friends only" selected={messagePrivacy === 'friends'}
+          onPress={() => setMessagePrivacy('friends')} />
+        <Chip label="Nobody" selected={messagePrivacy === 'nobody'}
+          onPress={() => setMessagePrivacy('nobody')} />
+      </View>
+      <Subtitle>
+        Progress Twin matches you with people improving similar areas.
+        It needs a public profile; turn it off any time to leave matching.
+      </Subtitle>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <Chip label="Progress Twin on" selected={twinOptIn && isPublic}
+          onPress={() => { setTwinOptIn(true); setIsPublic(true); }} />
+        <Chip label="Progress Twin off" selected={!twinOptIn}
+          onPress={() => setTwinOptIn(false)} />
+      </View>
       <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>
         AREAS YOU ARE IMPROVING
       </Text>
@@ -92,9 +157,8 @@ export default function Profile() {
       <Button label="Save profile" onPress={onSave} loading={loading} />
       <Button label="Log out" variant="ghost" onPress={onSignOut} />
       <Subtitle>
-        Profile picture upload, public/private profiles and friends arrive in
-        later phases (see README roadmap). Your goals are private: only you
-        can see them.
+        Social settings need supabase/phase4.sql run once in Supabase.
+        Profile picture upload arrives in a later phase.
       </Subtitle>
     </Screen>
   );

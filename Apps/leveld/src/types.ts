@@ -15,6 +15,14 @@ export interface Profile {
   onboarded: boolean;
   // Phase 2; absent until supabase/phase2.sql has been run.
   attributes?: Record<string, number> | null;
+  // Phase 4; absent until supabase/phase4.sql has been run.
+  display_name?: string | null;
+  bio?: string | null;
+  country?: string | null;
+  is_public?: boolean;
+  achievement_visibility?: Visibility;
+  message_privacy?: MessagePrivacy;
+  twin_opt_in?: boolean;
   created_at: string;
 }
 
@@ -75,4 +83,81 @@ export interface UserAchievement {
   user_id: string;
   achievement_key: string;
   unlocked_at: string;
+}
+
+export type Visibility = 'public' | 'friends' | 'private';
+export type MessagePrivacy = 'friends' | 'nobody';
+
+// Phase 4 fields live on Profile as optional (absent until phase4.sql runs).
+export interface PublicProfile {
+  id: string;
+  username: string;
+  display_name: string | null;
+  bio: string | null;
+  country: string | null;
+  avatar_url: string | null;
+  interests: string[];
+  total_xp: number;
+  current_streak: number;
+  longest_streak: number;
+  attributes: Record<string, number> | null;
+  is_public: boolean;
+  twin_opt_in: boolean;
+  achievements_count: number;
+  created_at: string;
+}
+
+export interface Friendship {
+  id: string;
+  requester_id: string;
+  addressee_id: string;
+  status: 'pending' | 'accepted' | 'declined';
+  created_at: string;
+}
+
+export interface FeedEvent {
+  id: string;
+  user_id: string;
+  event_type: 'goal_completed' | 'achievement' | 'level_up';
+  title: string;
+  detail: string | null;
+  visibility: Visibility;
+  created_at: string;
+  username?: string | null;
+  reaction_count?: number;
+  reacted_by_me?: boolean;
+}
+
+export interface Message {
+  id: string;
+  sender_id: string;
+  recipient_id: string;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface LeaderboardRow {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  country: string | null;
+  total_xp: number;
+  period_xp: number;
+  current_streak: number;
+  achievements_count: number;
+  is_self: boolean;
+}
+
+export interface TwinSuggestion {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  country: string | null;
+  interests: string[];
+  total_xp: number;
+  current_streak: number;
+  achievements_count: number;
+  compatibility: number;
+  shared_interests: string[];
 }

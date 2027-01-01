@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { levelFromXp, promisedXp, xpAwardForGoal } from '../lib/xp';
 import { awardAttributes, evaluateAchievements } from './progression';
+import { createFeedEvent } from './social';
 import type { AttributeGain } from '../lib/attributes';
 import type { AchievementDef } from '../lib/achievements';
 import { isoDate } from '../constants';
@@ -171,6 +172,14 @@ export async function completeGoal(profile: Profile, goal: Goal): Promise<Comple
       newTotalXp,
     );
   } catch { /* checked again on next progress/completion */ }
+
+  // Phase 4: feed events at the user's chosen visibility (best-effort).
+  await createFeedEvent(profile, 'goal_completed',
+    `Completed a ${goal.duration_type} goal`, goal.title);
+  if (levelAfter.level > levelBefore.level) {
+    await createFeedEvent(profile, 'level_up',
+      `Reached Level ${levelAfter.level}`, levelAfter.title);
+  }
 
   return {
     xpEarned: award.xp,

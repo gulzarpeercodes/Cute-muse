@@ -22,7 +22,8 @@ export default function TabsLayout() {
       <Tabs.Screen name="goals" options={{ title: 'Goals', tabBarIcon: ({ color }) => <TabIcon symbol="◎" color={color} /> }} />
       <Tabs.Screen name="create" options={{ title: 'Create', tabBarIcon: ({ color }) => <TabIcon symbol="+" color={color} /> }} />
       <Tabs.Screen name="rewards" options={{ title: 'Rewards', tabBarIcon: ({ color }) => <TabIcon symbol="⬢" color={color} /> }} />
-      {/* Progress lives behind Profile now, keeping the tab bar to five. */}
+      <Tabs.Screen name="social" options={{ title: 'Social', tabBarIcon: ({ color }) => <TabIcon symbol="◍" color={color} /> }} />
+      {/* Progress lives behind Profile, keeping the tab bar to six. */}
       <Tabs.Screen name="progress" options={{ title: 'Progress', href: null }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ({ color }) => <TabIcon symbol="○" color={color} /> }} />
     </Tabs>

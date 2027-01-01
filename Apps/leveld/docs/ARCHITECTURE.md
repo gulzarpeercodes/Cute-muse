@@ -116,3 +116,58 @@ private goals are never exposed by default.
   points, so reports stay consistent without storing snapshots.
 - **Home teaser:** one small date-filtered query pair powers the
   "This week" card linking to Progress; navigation is unchanged.
+
+
+## Phase 4 additions — social & the security model
+
+Phase 4 is where other users appear, so the design rule is: **nobody
+reads another user's base tables, ever.** `profiles`, `goals`,
+`goal_progress`, `xp_events` and `user_achievements` keep their
+own-rows-only RLS from Phases 1–2. Everything social goes through
+narrow, opt-in surfaces created by `supabase/phase4.sql`:
+
+- **`public_profiles` view** — safe columns only (no email), rows only
+  for public profiles, accepted friends, or yourself; blocked pairs are
+  excluded in both directions. Search additionally filters
+  `is_public = true`, so private users are unfindable.
+- **`leveld_leaderboard(scope, period, category, country)`** —
+  SECURITY DEFINER function aggregating `xp_events` internally and
+  returning only username/display name/country/totals for **public**
+  profiles (friends scope: you + accepted friends who are public, plus
+  yourself). Period XP/achievements are computed from the append-only
+  logs, so no denormalised stats table can drift.
+- **`leveld_twin_suggestions()`** — only public **and** `twin_opt_in`
+  profiles, excluding self/friends/pending/blocked. Compatibility %
+  (shared-interest Jaccard 60%, level closeness 25%, streak closeness
+  15%) is computed in `services/social.ts` from returned interests.
+- **`friendships`** — one row per pair (unique index on least/greatest).
+  INSERT policy requires the addressee to be public and no block either
+  way; only the addressee can accept/decline, and only the
+  `status`/`responded_at` columns are updatable (column grants).
+- **`feed_events`** — created on goal completion / achievement unlock /
+  level-up with a visibility snapshot from the author's
+  `achievement_visibility` setting (default `friends`; `private`
+  creates no event at all). SELECT policy re-checks at read time:
+  public events only while the author is public, friends events only
+  for accepted friends, blocked pairs never. Goal titles appear in the
+  feed only under the visibility the author chose.
+- **`feed_reactions`** — readable/insertable only when the parent event
+  is visible to you (the policy subquery is itself RLS-filtered).
+- **`messages`** — INSERT policy enforces accepted friendship, no
+  block, and the recipient's `message_privacy`; recipients can update
+  only `read_at` (column grant). The app polls every 5s; realtime is a
+  later upgrade, not a correctness requirement.
+- **`blocks` / `reports`** — own-rows only. Blocking also deletes any
+  friendship row between the pair (app-side, after the block insert).
+- **Helper functions** `leveld_is_friend` / `leveld_is_blocked` are
+  SECURITY DEFINER booleans so policies can consult those tables
+  without granting direct reads; execute is revoked from public/anon.
+- **Graceful degradation:** before `phase4.sql` runs, social screens
+  show the setup message and feed writes no-op, so Phases 1–3 are
+  unaffected. Defaults are private: `is_public = false`,
+  `twin_opt_in = false`, feed visibility `friends`, messages
+  `friends`-only.
+- **Known limits:** no realtime, no comments, no avatar upload, report
+  rows have no admin UI yet, and multi-user behaviour (RLS edge cases)
+  needs live testing with two real accounts — the policies were
+  designed deny-by-default but not yet exercised end-to-end.
