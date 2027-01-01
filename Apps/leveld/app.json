@@ -21,9 +21,6 @@
     ],
     "scheme": "leveld",
     "slug": "leveld",
-    "splash": {
-      "backgroundColor": "#ffffff"
-    },
     "userInterfaceStyle": "automatic",
     "version": "0.1.0"
   }
