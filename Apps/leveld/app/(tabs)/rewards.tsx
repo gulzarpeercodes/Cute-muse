@@ -5,7 +5,7 @@ import { useAuth } from '../../src/providers/AuthProvider';
 import { listGoals } from '../../src/services/goals';
 import { claimReward, evaluateAchievements } from '../../src/services/progression';
 import { goalPercent } from '../../src/components/GoalCard';
-import { Button, EmptyState, ErrorText, ProgressBar, Screen, Subtitle, Title } from '../../src/components/ui';
+import { BackButton, Button, EmptyState, ErrorText, ProgressBar, Screen, Subtitle, Title } from '../../src/components/ui';
 import { radius, spacing, useColors } from '../../src/theme';
 import type { Goal } from '../../src/types';
 
@@ -94,6 +94,7 @@ export default function Rewards() {
 
   return (
     <Screen>
+      <BackButton label="Back to profile" fallback="/(tabs)/profile" />
       <Title>Rewards</Title>
       <Subtitle>Rewards you promised yourself. Finish the goal, claim the reward.</Subtitle>
       <ErrorText message={error} />

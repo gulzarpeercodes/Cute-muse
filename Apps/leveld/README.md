@@ -284,3 +284,14 @@ Notes:
   Never commit `.env`. If you later build from Expo's servers without this
   computer, add the same values in Expo dashboard → your project →
   Environment variables.
+
+## Simpler design (2027-01-01)
+
+Home now answers one question — "What do I do today?" — with a greeting,
+today's progress, a tick-off checklist, your level, one motivation line,
+and upcoming goals. The tab bar has four sections (Home, Goals, Create,
+Profile); Rewards, Social, statistics, Challenges, Coach and Year Wrapped
+live under Profile (Challenges/Coach also under Goals), so nothing was
+removed. New users get a 6-step beginner tutorial (skippable, replayable
+from Profile → Settings). Goal creation shows only the essentials, with
+target/unit/description under "Advanced options".

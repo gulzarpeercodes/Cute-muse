@@ -5,7 +5,7 @@ import { useAuth } from '../../src/providers/AuthProvider';
 import { createGoal, getGoal, updateGoal } from '../../src/services/goals';
 import { promisedXp } from '../../src/lib/xp';
 import { CATEGORIES, DIFFICULTIES, DURATIONS, addDays, isoDate } from '../../src/constants';
-import { Button, Chip, ErrorText, Screen, Subtitle, TextField, Title } from '../../src/components/ui';
+import { BackButton, Button, Chip, ErrorText, Screen, Subtitle, TextField, Title } from '../../src/components/ui';
 import { spacing, useColors } from '../../src/theme';
 import type { Difficulty, DurationType, Goal } from '../../src/types';
 
@@ -71,7 +71,7 @@ export default function CreateGoal() {
     const targetValue = Number(target);
     if (!title.trim()) { setError('Give your goal a name, like "Read 20 pages".'); return; }
     if (!Number.isFinite(targetValue) || targetValue <= 0) {
-      setError('Target must be a number bigger than 0, like 20 pages or 5 workouts.');
+      setError('How many in total must be a number bigger than 0, like 20 pages or 5 workouts.');
       return;
     }
     const input = {
@@ -92,10 +92,19 @@ export default function CreateGoal() {
     try {
       if (editingId) {
         await updateGoal(editingId, input);
-        router.back();
+        // Back to the goal you were editing (or Goals if there's no
+        // screen behind this one) — never a dead end.
+        if (router.canGoBack()) router.back();
+        else router.replace('/(tabs)/goals');
       } else {
         const goal = await createGoal(session.user.id, input);
-        router.replace({ pathname: '/goal/[id]', params: { id: goal.id } });
+        // Clear the form, then PUSH the new goal on top of the tabs so
+        // the back button returns here instead of trapping the user.
+        // (router.replace used to swap the whole tab screen for the
+        // goal, leaving nothing to go back to.)
+        setTitle(''); setDescription(''); setReward(''); setTarget('1');
+        setUnit('times'); setShowAdvanced(false); setError(null);
+        router.push({ pathname: '/goal/[id]', params: { id: goal.id } });
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save your goal.');
@@ -106,6 +115,9 @@ export default function CreateGoal() {
 
   return (
     <Screen>
+      {editingId
+        ? <BackButton label="Back to goal" fallback="/(tabs)/goals" />
+        : null}
       <Title>{editingId ? 'Edit goal' : 'New goal'}</Title>
       <Subtitle>
         One clear goal. Finish it to earn {promisedXp(difficulty, duration)} XP.
@@ -150,21 +162,21 @@ export default function CreateGoal() {
           {showAdvanced ? 'Hide advanced options' : 'Advanced options'} {showAdvanced ? '▴' : '▾'}
         </Text>
         <Text style={{ color: c.muted, fontSize: 13 }}>
-          Target amount, unit and description. Most goals don&apos;t need these.
+          How many you want to do in total, and a note to yourself. Most goals don&apos;t need these.
         </Text>
       </Pressable>
       {showAdvanced ? (
         <>
           <View style={{ flexDirection: 'row', gap: spacing.md }}>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <TextField label="Target amount" value={target} onChangeText={setTarget} keyboardType="numeric" placeholder="20" />
+              <TextField label="How many in total?" value={target} onChangeText={setTarget} keyboardType="numeric" placeholder="20" />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <TextField label="Unit" value={unit} onChangeText={setUnit} placeholder="pages / workouts" />
+              <TextField label="Of what? (pages, workouts…)" value={unit} onChangeText={setUnit} placeholder="pages / workouts" />
             </View>
           </View>
           <TextField
-            label="Description (optional)"
+            label="Note to yourself (optional)"
             value={description}
             onChangeText={setDescription}
             placeholder="Why does this matter to you?"

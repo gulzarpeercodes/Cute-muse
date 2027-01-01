@@ -141,7 +141,7 @@ export function ReportCard({ report, streak }: { report: Report; streak: number 
         <Text style={[styles.cardTitle, { color: c.text }]}>{report.label}</Text>
         <EmptyState
           title="No activity yet"
-          body="Log progress or complete a goal and this report will fill itself in with real numbers."
+          body="Do some of a goal, or finish one, and this report will fill itself in with real numbers."
         />
       </View>
     );
@@ -149,7 +149,7 @@ export function ReportCard({ report, streak }: { report: Report; streak: number 
   const rows: [string, string][] = [
     ['Goals completed', String(report.goalsCompleted)],
     ['XP earned', `${report.xpEarned} XP`],
-    ['Progress logged', `${report.progressEntries} time${report.progressEntries === 1 ? '' : 's'}`],
+    ['Times you did some', `${report.progressEntries} time${report.progressEntries === 1 ? '' : 's'}`],
     ['Active days', String(report.activeDays)],
     ['Most active day', report.mostActiveWeekday ?? '—'],
     ['Best category', report.bestCategory ?? '—'],

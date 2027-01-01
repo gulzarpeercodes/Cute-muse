@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { radius, spacing, useColors } from '../theme';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { useRouter } from 'expo-router';
 
 export function Screen({ children, scroll = true }: { children: React.ReactNode; scroll?: boolean }) {
   const c = useColors();
@@ -191,3 +192,31 @@ const styles = StyleSheet.create({
   menuTitle: { fontSize: 16, fontWeight: '700' },
   emptyButton: { borderRadius: radius.md, paddingHorizontal: 18, paddingVertical: 12, marginTop: spacing.sm },
 });
+
+// A clear way back on every screen that isn't a main tab. If there is
+// no screen to go back to (e.g. the app opened straight here), it goes
+// to the fallback instead of leaving the user stuck.
+export function BackButton({ label = 'Back', fallback = '/(tabs)' }: {
+  label?: string; fallback?: string;
+}) {
+  const c = useColors();
+  const router = useRouter();
+  return (
+    <Pressable
+      onPress={() => {
+        if (router.canGoBack()) router.back();
+        else router.replace(fallback as never);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={12}
+      style={({ pressed }) => ({
+        alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center',
+        gap: 6, paddingVertical: 6, opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Text style={{ color: c.text, fontSize: 20, fontWeight: '700' }}>‹</Text>
+      <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{label}</Text>
+    </Pressable>
+  );
+}

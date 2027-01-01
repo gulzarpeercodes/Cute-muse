@@ -9,7 +9,7 @@ import {
 } from '../../src/services/challenges';
 import { isoDate } from '../../src/constants';
 import {
-  Button, Chip, ErrorText, ProgressBar, Screen, Subtitle, TextField, Title,
+  BackButton, Button, Chip, ErrorText, ProgressBar, Screen, Subtitle, TextField, Title,
 } from '../../src/components/ui';
 import { radius, spacing, useColors } from '../../src/theme';
 
@@ -80,6 +80,7 @@ export default function ChallengeDetail() {
 
   return (
     <Screen>
+      <BackButton label="Back to challenges" fallback="/challenges" />
       <Subtitle>{isBoss ? 'BOSS BATTLE' : 'CHALLENGE'} · {challenge.category}</Subtitle>
       <Title>{challenge.title}</Title>
       <Subtitle>

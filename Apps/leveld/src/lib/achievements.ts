@@ -40,7 +40,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     key: 'streak_7', title: 'Seven-Day Streak', symbol: '▲',
-    description: 'Log progress 7 days in a row.',
+    description: 'Do some of a goal 7 days in a row.',
     isUnlocked: (s) => s.longestStreak >= 7,
     progress: (s) => `${Math.min(s.longestStreak, 7)} / 7 days`,
   },
@@ -64,9 +64,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     key: 'tasks_100', title: '100 Tasks Completed', symbol: '●',
-    description: 'Log progress 100 times.',
+    description: 'Do some of a goal 100 times.',
     isUnlocked: (s) => s.progressEntries >= 100,
-    progress: (s) => `${Math.min(s.progressEntries, 100)} / 100 entries`,
+    progress: (s) => `${Math.min(s.progressEntries, 100)} / 100 times`,
   },
   {
     key: 'level_5', title: 'Level 5 Reached', symbol: '★',

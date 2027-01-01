@@ -9,7 +9,10 @@ import { daysLeft, goalPercent } from '../../src/components/GoalCard';
 import { ATTRIBUTE_LABELS } from '../../src/lib/attributes';
 import { claimReward } from '../../src/services/progression';
 import {
-  Button, EmptyState, ErrorText, ProgressBar, Screen, Subtitle, TextField, Title,
+  cooldownRemainingMs, cooldownWaitText, lastTapTimes,
+} from '../../src/services/progressCooldown';
+import {
+  BackButton, Button, EmptyState, ErrorText, ProgressBar, Screen, Subtitle, TextField, Title,
 } from '../../src/components/ui';
 import { radius, spacing, useColors } from '../../src/theme';
 import type { Goal } from '../../src/types';
@@ -25,6 +28,8 @@ export default function GoalDetail() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<string | null>(null);
+  const [lastTapAt, setLastTapAt] = useState<number | undefined>(undefined);
+  const [now, setNow] = useState(Date.now());
   const celebrationAnim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!celebration) return;
@@ -38,18 +43,35 @@ export default function GoalDetail() {
     if (!id) return;
     try {
       setGoal(await getGoal(id));
+      if (profile) {
+        const taps = await lastTapTimes(profile.id);
+        setLastTapAt(taps.get(id));
+        setNow(Date.now());
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load this goal.');
     } finally { setLoading(false); }
-  }, [id]);
+  }, [id, profile]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  // Keep the "You can tap again in X minutes" countdown fresh.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 20000);
+    return () => clearInterval(timer);
+  }, []);
 
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(null);
     try { await action(); }
     catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); }
-    finally { setBusy(false); }
+    finally {
+      setBusy(false);
+      if (profile && id) {
+        const taps = await lastTapTimes(profile.id).catch(() => null);
+        if (taps) { setLastTapAt(taps.get(id)); setNow(Date.now()); }
+      }
+    }
   }
 
   if (loading) {
@@ -58,6 +80,7 @@ export default function GoalDetail() {
   if (!goal) {
     return (
       <Screen>
+        <BackButton label="Back to goals" fallback="/(tabs)/goals" />
         <EmptyState title="Goal not found" body="It may have been deleted." />
         <Button label="Back to goals" onPress={() => router.replace('/(tabs)/goals')} />
       </Screen>
@@ -68,8 +91,12 @@ export default function GoalDetail() {
   const left = daysLeft(goal);
   const isActive = goal.status === 'active';
 
+  const waitMs = cooldownRemainingMs(lastTapAt, now);
+  const coolingDown = isActive && waitMs > 0;
+
   return (
     <Screen>
+      <BackButton label="Back" fallback="/(tabs)/goals" />
       <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1.2 }}>
         {goal.category.toUpperCase()} · {goal.duration_type.toUpperCase()} · {goal.difficulty.toUpperCase()}
       </Text>
@@ -109,13 +136,24 @@ export default function GoalDetail() {
 
       {isActive ? (
         <>
-          <Text style={[styles.heading, { color: c.text }]}>Log progress</Text>
+          <Text style={[styles.heading, { color: c.text }]}>Did you do some today?</Text>
+          <Subtitle>
+            Tap +1 each time you do one — for example one workout, one chapter,
+            one page. After a tap, this goal waits an hour before the next one,
+            so a mis-tap can&apos;t add extra.
+          </Subtitle>
+          {coolingDown ? (
+            <Text style={{ color: c.muted, fontWeight: '700' }}>
+              {cooldownWaitText(waitMs)}
+            </Text>
+          ) : null}
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             {[1, 5, 10].map((amount) => (
               <View key={amount} style={{ flex: 1 }}>
                 <Button
-                  label={`+${amount}`}
+                  label={coolingDown ? `Wait ${Math.ceil(waitMs / 60000)} min` : `+${amount} done`}
                   variant="ghost"
+                  disabled={coolingDown}
                   loading={busy}
                   onPress={() => run(async () => {
                     if (!profile) throw new Error('Profile not loaded yet.');
@@ -127,15 +165,16 @@ export default function GoalDetail() {
             ))}
           </View>
           <TextField
-            label={`Custom amount (${goal.unit})`}
+            label={`How many did you do? (${goal.unit})`}
             value={customAmount}
             onChangeText={setCustomAmount}
             keyboardType="numeric"
             placeholder="e.g. 3"
           />
           <Button
-            label="Add custom progress"
+            label={coolingDown ? `Wait ${Math.ceil(waitMs / 60000)} min` : 'Add this amount'}
             variant="ghost"
+            disabled={coolingDown}
             loading={busy}
             onPress={() => run(async () => {
               const amount = Number(customAmount);
@@ -147,7 +186,7 @@ export default function GoalDetail() {
             })}
           />
           <Button
-            label="Complete goal and claim XP"
+            label="I finished this goal"
             loading={busy}
             onPress={() => run(async () => {
               if (!profile) throw new Error('Profile not loaded yet.');
@@ -217,7 +256,7 @@ export default function GoalDetail() {
         loading={busy}
         onPress={() => Alert.alert(
           'Delete this goal?',
-          'Its progress history will be deleted too. XP already earned stays.',
+          'The record of what you did for this goal will be deleted too. XP already earned stays.',
           [
             { text: 'Cancel', style: 'cancel' },
             {

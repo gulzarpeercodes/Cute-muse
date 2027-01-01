@@ -44,7 +44,7 @@ export default function Register() {
       <TextField label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" />
       <TextField label="Password" value={password} onChangeText={setPassword} secureTextEntry placeholder="At least 6 characters" />
       <Button label="Create account" onPress={onRegister} loading={loading} disabled={!isSupabaseConfigured} />
-      <Button label="Already have an account? Log in" variant="ghost" onPress={() => router.back()} />
+      <Button label="Already have an account? Log in" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/(auth)/login')} />
     </Screen>
   );
 }

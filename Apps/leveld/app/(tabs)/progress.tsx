@@ -12,7 +12,7 @@ import {
   ATTRIBUTE_KEYS, ATTRIBUTE_LABELS, attributePercent, normalizeAttributes,
 } from '../../src/lib/attributes';
 import {
-  Chip, EmptyState, ErrorText, ProgressBar, Screen, Subtitle, Title,
+  BackButton, Chip, EmptyState, ErrorText, ProgressBar, Screen, Subtitle, Title,
 } from '../../src/components/ui';
 import { BarChart, Card, ContributionCalendar, ReportCard } from '../../src/components/Analytics';
 import { radius, spacing, useColors } from '../../src/theme';
@@ -116,6 +116,7 @@ export default function Progress() {
 
   return (
     <Screen>
+      <BackButton label="Back to profile" fallback="/(tabs)/profile" />
       <Title>Progress</Title>
       <Subtitle>Your real numbers — no estimates, no fake data.</Subtitle>
       <ErrorText message={error} />
@@ -150,7 +151,7 @@ export default function Progress() {
               ['XP earned', `${view.stats.xpEarned}`],
               ['Goals completed', `${view.stats.goalsCompleted}`],
               ['Active days', `${view.stats.activeDays} / ${RANGE_DAYS[range]}`],
-              ['Progress logged', `${view.stats.progressEntries}`],
+              ['Times you did some', `${view.stats.progressEntries}`],
               ['Completion rate', `${view.completionPercent}%`],
               ['Goals done overall', `${view.completedTotal} / ${data?.goals.length ?? 0}`],
             ] as [string, string][]).map(([label, value]) => (
@@ -163,11 +164,10 @@ export default function Progress() {
 
           <Card title="Today">
             {view.todayStats.progressEntries === 0 && view.todayStats.goalsCompleted === 0
-              ? <Subtitle>Nothing logged yet today. One small step protects your streak.</Subtitle>
+              ? <Subtitle>Nothing done yet today. One small step protects your streak.</Subtitle>
               : (
                 <Text style={{ color: c.text }}>
-                  {view.todayStats.progressEntries} progress log
-                  {view.todayStats.progressEntries === 1 ? '' : 's'} ·{' '}
+                  {view.todayStats.progressEntries} time{view.todayStats.progressEntries === 1 ? '' : 's'} you did some ·{' '}
                   {view.todayStats.goalsCompleted} goal
                   {view.todayStats.goalsCompleted === 1 ? '' : 's'} completed ·{' '}
                   {view.todayStats.xpEarned} XP earned
@@ -176,7 +176,7 @@ export default function Progress() {
           </Card>
 
           <Card title={range === 'year' ? 'Activity by month' : 'Daily activity'}>
-            <BarChart data={view.activityBars} unit="Each bar is progress you logged." />
+            <BarChart data={view.activityBars} unit="Each bar is a day you did some of a goal." />
           </Card>
 
           <Card title={range === 'year' ? 'XP by month' : 'XP per day'}>
@@ -186,7 +186,7 @@ export default function Progress() {
           <Text style={[styles.heading, { color: c.text }]}>Consistency</Text>
           <Card title="Contribution calendar">
             <ContributionCalendar activity={view.heatmap} weeks={16} />
-            <Subtitle>Darker squares are days you logged more progress or earned XP.</Subtitle>
+            <Subtitle>Darker squares are days you did more, or earned XP.</Subtitle>
           </Card>
 
           <Card title="Streak history">

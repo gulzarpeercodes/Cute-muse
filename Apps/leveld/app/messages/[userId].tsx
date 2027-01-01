@@ -85,7 +85,7 @@ export default function Messages() {
         placeholder="Write a message…" multiline />
       <Button label="Send" onPress={onSend} loading={sending}
         disabled={draft.trim().length === 0} />
-      <Button label="Back" variant="ghost" onPress={() => router.back()} />
+      <Button label="Back" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/social')} />
     </Screen>
   );
 }

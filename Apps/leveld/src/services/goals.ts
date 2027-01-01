@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase';
 import { levelFromXp, promisedXp, xpAwardForGoal } from '../lib/xp';
 import { awardAttributes, evaluateAchievements } from './progression';
 import { createFeedEvent } from './social';
+import { cooldownRemainingForGoal, cooldownWaitText, rememberTap } from './progressCooldown';
 import type { AttributeGain } from '../lib/attributes';
 import type { AchievementDef } from '../lib/achievements';
 import { addDays, isoDate } from '../constants';
@@ -68,14 +69,35 @@ export async function listXpEvents(userId: string): Promise<XpEvent[]> {
   return (data ?? []) as XpEvent[];
 }
 
-// Logs progress, updates the goal total, and keeps the daily streak alive.
+// Records that the user did some of this goal today, updates the goal
+// total, and keeps the daily streak alive. Taps on the same goal must
+// be at least an hour apart (Muhammad's rule) — a tap inside that
+// hour is refused here as well as in the UI, so a mis-tap can't add
+// an extra one.
+const tapsInFlight = new Set<string>();
+
 export async function logProgress(
   profile: Profile, goal: Goal, amount: number,
 ): Promise<Goal> {
+  if (tapsInFlight.has(goal.id)) throw new Error('One moment — that tap is still saving.');
+  tapsInFlight.add(goal.id);
+  try {
+    return await logProgressOnce(profile, goal, amount);
+  } finally {
+    tapsInFlight.delete(goal.id);
+  }
+}
+
+async function logProgressOnce(
+  profile: Profile, goal: Goal, amount: number,
+): Promise<Goal> {
+  const remaining = await cooldownRemainingForGoal(profile.id, goal.id);
+  if (remaining > 0) throw new Error(cooldownWaitText(remaining));
   const { error: progressError } = await supabase.from('goal_progress').insert({
     goal_id: goal.id, user_id: profile.id, amount,
   });
   if (progressError) throw progressError;
+  await rememberTap(profile.id, goal.id);
 
   // Progress can be corrected downward, but never below 0 or past the target.
   const next = Math.min(goal.target_value, Math.max(0, goal.current_progress + amount));

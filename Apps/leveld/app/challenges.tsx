@@ -6,7 +6,7 @@ import { CHALLENGE_TEMPLATES, challengeProgress } from '../src/lib/challenges';
 import { joinChallenge, listMyChallenges, type MyChallenge } from '../src/services/challenges';
 import { isoDate } from '../src/constants';
 import {
-  Button, EmptyState, ErrorText, ProgressBar, Screen, Subtitle, TextField, Title,
+  BackButton, Button, EmptyState, ErrorText, ProgressBar, Screen, Subtitle, TextField, Title,
 } from '../src/components/ui';
 import { radius, spacing, useColors } from '../src/theme';
 
@@ -50,6 +50,7 @@ export default function Challenges() {
 
   return (
     <Screen>
+      <BackButton label="Back" fallback="/(tabs)/goals" />
       <Title>Challenges</Title>
       <Subtitle>
         Structured challenges and boss battles. Check in daily, earn XP,

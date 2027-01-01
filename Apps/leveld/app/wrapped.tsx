@@ -5,7 +5,7 @@ import { useAuth } from '../src/providers/AuthProvider';
 import { fetchWrapped, wrappedShareText, type WrappedData } from '../src/services/wrapped';
 import { ATTRIBUTE_LABELS } from '../src/lib/attributes';
 import {
-  Button, Chip, EmptyState, ErrorText, Screen, Subtitle, Title,
+  BackButton, Button, Chip, EmptyState, ErrorText, Screen, Subtitle, Title,
 } from '../src/components/ui';
 import { radius, spacing, useColors } from '../src/theme';
 
@@ -46,6 +46,7 @@ export default function Wrapped() {
 
   return (
     <Screen>
+      <BackButton label="Back to profile" fallback="/(tabs)/profile" />
       <Subtitle>YEAR WRAPPED</Subtitle>
       <Title>Your {year}, levelled</Title>
       <Subtitle>Built only from your real goals, progress and XP.</Subtitle>
@@ -62,7 +63,7 @@ export default function Wrapped() {
       {empty && !loading ? (
         <EmptyState
           title={`Nothing recorded in ${year} yet`}
-          body="Log progress on a goal and your Wrapped will start building itself."
+          body="Do some of a goal and your Wrapped will start building itself."
         />
       ) : null}
 
@@ -98,12 +99,12 @@ export default function Wrapped() {
 
           <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
             <View style={styles.grid}>
-              <Stat label="Progress entries" value={String(data.progressEntries)} />
+              <Stat label="Times you did some" value={String(data.progressEntries)} />
               <Stat label="Fitness goals completed" value={String(data.fitnessCompleted)} />
               {data.readingPages > 0
-                ? <Stat label="Pages read (logged)" value={String(data.readingPages)} /> : null}
+                ? <Stat label="Pages read" value={String(data.readingPages)} /> : null}
               {data.readingBooks > 0
-                ? <Stat label="Books read (logged)" value={String(data.readingBooks)} /> : null}
+                ? <Stat label="Books read" value={String(data.readingBooks)} /> : null}
             </View>
             {data.mostProductiveMonth ? (
               <Text style={{ color: c.muted }}>

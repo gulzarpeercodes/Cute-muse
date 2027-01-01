@@ -11,7 +11,7 @@ import {
 } from '../../src/services/social';
 import { levelFromXp } from '../../src/lib/xp';
 import {
-  Button, Chip, EmptyState, ErrorText, Screen, Subtitle, TextField, Title,
+  BackButton, Button, Chip, EmptyState, ErrorText, Screen, Subtitle, TextField, Title,
 } from '../../src/components/ui';
 import { radius, spacing, useColors } from '../../src/theme';
 import type {
@@ -100,6 +100,7 @@ export default function Social() {
 
   return (
     <Screen>
+      <BackButton label="Back to profile" fallback="/(tabs)/profile" />
       <Title>Social</Title>
       <Subtitle>
         {profile?.is_public

@@ -6,6 +6,7 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../../src/providers/AuthProvider';
 import { completeGoal, listGoals, logProgress } from '../../src/services/goals';
+import { cooldownRemainingMs, cooldownShortText, lastTapTimes } from '../../src/services/progressCooldown';
 import { isoDate } from '../../src/constants';
 import {
   Button, EmptyState, ErrorText, ProgressBar, SectionHeading, Subtitle, Title,
@@ -24,6 +25,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [lastTaps, setLastTaps] = useState<Map<string, number>>(new Map());
+  const [now, setNow] = useState(Date.now());
   const [toast, setToast] = useState<string | null>(null);
   const toastAnim = useRef(new Animated.Value(0)).current;
 
@@ -32,13 +35,24 @@ export default function Dashboard() {
     setError(null);
     try {
       await refreshProfile();
-      setGoals(await listGoals(session.user.id));
+      const [loadedGoals, taps] = await Promise.all([
+        listGoals(session.user.id), lastTapTimes(session.user.id),
+      ]);
+      setGoals(loadedGoals);
+      setLastTaps(taps);
+      setNow(Date.now());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load your goals.');
     } finally { setLoading(false); }
   }, [session, refreshProfile]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  // Keep the "Wait X min" countdown fresh while Home is open.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 20000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -71,7 +85,10 @@ export default function Dashboard() {
   // One tap on the circle: log one step, or finish the goal (with XP)
   // when that step reaches the target.
   async function onTick(goal: Goal) {
-    if (!profile || goal.status !== 'active' || busyId) return;
+    // One-hour gap between taps on the same goal, so a mis-tap can't
+    // add an extra one straight away.
+    if (!profile || goal.status !== 'active' || busyId
+      || cooldownRemainingMs(lastTaps.get(goal.id)) > 0) return;
     setBusyId(goal.id); setError(null);
     try {
       if (goal.current_progress + 1 >= goal.target_value) {
@@ -81,7 +98,7 @@ export default function Dashboard() {
           : `Done. +${result.xpEarned} XP`);
       } else {
         await logProgress(profile, goal, 1);
-        setToast(`Progress logged: ${goal.current_progress + 1} / ${goal.target_value} ${goal.unit}`);
+        setToast(`Nice — that's ${goal.current_progress + 1} of ${goal.target_value} ${goal.unit}.`);
       }
       await load();
     } catch (e) {
@@ -123,6 +140,7 @@ export default function Dashboard() {
             </View>
 
             <SectionHeading>Today&apos;s goals</SectionHeading>
+            <Subtitle>Tap the circle when you&apos;ve done some of a goal — one workout, one chapter, one page. Then that goal waits an hour before the next tap.</Subtitle>
             {todaysGoals.length === 0 && !loading ? (
               <EmptyState
                 title="Nothing due today"
@@ -132,6 +150,8 @@ export default function Dashboard() {
               />
             ) : todaysGoals.map((g) => {
               const done = g.status === 'completed';
+              const waitMs = done ? 0 : cooldownRemainingMs(lastTaps.get(g.id), now);
+              const tapped = waitMs > 0;
               return (
                 <View
                   key={g.id}
@@ -139,17 +159,18 @@ export default function Dashboard() {
                 >
                   <Pressable
                     onPress={() => onTick(g)}
-                    disabled={done || busyId === g.id}
+                    disabled={done || tapped || busyId === g.id}
                     accessibilityRole="button"
-                    accessibilityLabel={done ? `${g.title} completed` : `Mark progress on ${g.title}`}
+                    accessibilityLabel={done ? `${g.title} completed` : tapped ? `${g.title}: ${cooldownShortText(waitMs)}` : `I did some of ${g.title} today`}
                     style={[styles.tick, {
-                      borderColor: done ? c.accent : c.muted,
-                      backgroundColor: done ? c.accent : 'transparent',
+                      borderColor: done || tapped ? c.accent : c.muted,
+                      backgroundColor: done ? c.accent : tapped ? c.accentSoft : 'transparent',
+                      opacity: tapped ? 0.55 : 1,
                     }]}
                   >
                     {busyId === g.id
                       ? <ActivityIndicator size="small" color={c.text} />
-                      : done
+                      : done || tapped
                         ? <Text style={{ color: c.onAccent, fontWeight: '800' }}>✓</Text>
                         : null}
                   </Pressable>
@@ -173,6 +194,11 @@ export default function Dashboard() {
                         : ''}
                       {!done && g.deadline < today ? ' · overdue' : ''}
                     </Text>
+                    {tapped ? (
+                      <Text style={{ color: c.muted, fontSize: 12 }}>
+                        {cooldownShortText(waitMs)} — one tap per hour, so a mis-tap can&apos;t add extra
+                      </Text>
+                    ) : null}
                   </Pressable>
                 </View>
               );

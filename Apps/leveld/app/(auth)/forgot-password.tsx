@@ -35,7 +35,7 @@ export default function ForgotPassword() {
       {sent ? <Subtitle>Reset email sent. Check your inbox, then come back and log in.</Subtitle> : null}
       <TextField label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" />
       <Button label="Send reset email" onPress={onSend} loading={loading} disabled={!isSupabaseConfigured} />
-      <Button label="Back to login" variant="ghost" onPress={() => router.back()} />
+      <Button label="Back to login" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/(auth)/login')} />
     </Screen>
   );
 }

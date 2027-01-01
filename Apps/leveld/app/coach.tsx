@@ -8,7 +8,7 @@ import {
 } from '../src/services/coach';
 import { isoDate } from '../src/constants';
 import {
-  Button, EmptyState, ErrorText, Screen, Subtitle, Title,
+  BackButton, Button, EmptyState, ErrorText, Screen, Subtitle, Title,
 } from '../src/components/ui';
 import { radius, spacing, useColors } from '../src/theme';
 import type { Goal } from '../src/types';
@@ -55,6 +55,7 @@ export default function Coach() {
 
   return (
     <Screen>
+      <BackButton label="Back" fallback="/(tabs)/goals" />
       <Subtitle>LEVELD COACH</Subtitle>
       <Title>Your next step</Title>
       <Subtitle>

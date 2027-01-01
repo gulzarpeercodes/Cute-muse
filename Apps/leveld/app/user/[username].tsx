@@ -61,7 +61,7 @@ export default function UserProfile() {
         <ErrorText message={error} />
         <EmptyState title="Profile not available"
           body="This profile is private, does not exist, or is not visible to you." />
-        <Button label="Back" variant="ghost" onPress={() => router.back()} />
+        <Button label="Back" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/social')} />
       </Screen>
     );
   }
@@ -136,7 +136,7 @@ export default function UserProfile() {
               'Report recorded. Thank you.')} />
         </>
       ) : null}
-      <Button label="Back" variant="ghost" onPress={() => router.back()} />
+      <Button label="Back" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/social')} />
     </Screen>
   );
 }
