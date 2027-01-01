@@ -74,7 +74,7 @@ export function ProgressBar({ percent }: { percent: number }) {
   const width = anim.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] });
   return (
     <View style={[styles.track, { backgroundColor: c.border }]}>
-      <Animated.View style={[styles.fill, { backgroundColor: c.accent, width }]} />
+      <Animated.View style={[styles.fill, { backgroundColor: c.accentSoft, width }]} />
     </View>
   );
 }

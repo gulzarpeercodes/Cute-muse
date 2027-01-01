@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '../../src/providers/AuthProvider';
 import { signOut, updateProfile } from '../../src/services/auth';
 import { levelFromXp } from '../../src/lib/xp';
-import { CATEGORIES } from '../../src/constants';
+import { CATEGORIES, motivationForToday } from '../../src/constants';
 import { Button, Chip, ErrorText, MenuRow, ProgressBar, Screen, SectionHeading, Subtitle, TextField, Title } from '../../src/components/ui';
 import { spacing, useColors } from '../../src/theme';
 import { normalizeAttributes } from '../../src/lib/attributes';
@@ -99,6 +99,9 @@ export default function Profile() {
         Streak: {profile?.current_streak ?? 0} day{(profile?.current_streak ?? 0) === 1 ? '' : 's'}
         {' '}· Longest: {profile?.longest_streak ?? 0} days
       </Subtitle>
+      <Text style={{ color: c.text, fontSize: 15, fontWeight: '600', lineHeight: 21 }}>
+        {motivationForToday()}
+      </Text>
       <View style={{ gap: spacing.sm }}>
         <Subtitle>
           {level.xpIntoLevel} / {level.xpNeededForNext} XP toward Level {level.level + 1}

@@ -1,12 +1,12 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { radius, spacing, useColors } from '../theme';
+import { ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { palette, radius, spacing, useColors } from '../theme';
 import { EmptyState, Subtitle } from './ui';
 import type { DayActivity, Report } from '../services/analytics';
 import { addDaysTo, startOfDay } from '../services/analytics';
 
-// Phase 3 charts, built from plain Views — no chart library. Everything
-// is black/grey on white (white/grey on black in dark mode).
+// Phase 3 charts, built from plain Views — no chart library. Colours
+// come from the Deep Sea palette in src/theme.
 
 export function Card({ title, children }: { title?: string; children: React.ReactNode }) {
   const c = useColors();
@@ -36,7 +36,7 @@ export function BarChart({ data, unit }: { data: BarDatum[]; unit: string }) {
             <View style={[
               styles.bar,
               {
-                backgroundColor: d.value > 0 ? c.accent : c.border,
+                backgroundColor: d.value > 0 ? c.accentSoft : c.border,
                 height: 6 + (d.value / max) * 70,
                 width: data.length > 12 ? 6 : 18,
               },
@@ -52,8 +52,9 @@ export function BarChart({ data, unit }: { data: BarDatum[]; unit: string }) {
   );
 }
 
-const LIGHT_SCALE = ['#e5e5e5', '#c4c4c4', '#8a8a8a', '#4a4a4a', '#0a0a0a'];
-const DARK_SCALE = ['#2a2a2a', '#4a4a4a', '#7a7a7a', '#b5b5b5', '#ffffff'];
+// Contribution intensity, low → high, in Deep Sea tones.
+const LIGHT_SCALE = ['#cdd3d6', palette.mist, palette.steel, palette.navy, palette.deep];
+const DARK_SCALE = [palette.navy, palette.steel, palette.mist, '#a7b8c9', palette.pale];
 
 function intensityLevel(intensity: number): number {
   if (intensity <= 0) return 0;
@@ -74,7 +75,7 @@ export function ContributionCalendar({
   weeks?: number;
 }) {
   const c = useColors();
-  const scale = c.background === '#0a0a0a' ? DARK_SCALE : LIGHT_SCALE;
+  const scale = useColorScheme() === 'dark' ? DARK_SCALE : LIGHT_SCALE;
   const byKey = new Map(activity.map((d) => [d.key, d]));
 
   // Align the grid so the last column is the current week (Mon–Sun).

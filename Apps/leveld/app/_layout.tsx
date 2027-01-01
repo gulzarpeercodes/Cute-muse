@@ -9,7 +9,13 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}>
+      <Stack screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: c.background },
+        headerStyle: { backgroundColor: c.background },
+        headerTintColor: c.text,
+        headerShadowVisible: false,
+      }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="(auth)/login" />
         <Stack.Screen name="(auth)/register" />

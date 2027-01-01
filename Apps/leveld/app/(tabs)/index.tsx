@@ -6,18 +6,16 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../../src/providers/AuthProvider';
 import { completeGoal, listGoals, logProgress } from '../../src/services/goals';
-import { levelFromXp } from '../../src/lib/xp';
-import { isoDate, motivationForToday } from '../../src/constants';
+import { isoDate } from '../../src/constants';
 import {
-  EmptyState, ErrorText, ProgressBar, SectionHeading, Subtitle, Title,
+  Button, EmptyState, ErrorText, ProgressBar, SectionHeading, Subtitle, Title,
 } from '../../src/components/ui';
 import { radius, spacing, useColors } from '../../src/theme';
 import type { Goal } from '../../src/types';
 
-// Home answers one question: "What do I do today?"
-// Greeting, today's progress, today's checklist, level, one motivation
-// line, and the next few upcoming goals. Everything detailed (analytics,
-// coach, challenges, rewards, social) lives behind Profile / Goals.
+// Home is only about goals: greeting, today's progress, today's
+// checklist, and a way to create a goal. Level/XP, streak and the daily
+// motivation line live in Profile; upcoming goals live in the Goals tab.
 export default function Dashboard() {
   const c = useColors();
   const router = useRouter();
@@ -52,7 +50,6 @@ export default function Dashboard() {
     ]).start(() => setToast(null));
   }, [toast, toastAnim]);
 
-  const level = levelFromXp(profile?.total_xp ?? 0);
   const today = isoDate(new Date());
   const completedToday = (g: Goal) =>
     g.status === 'completed' && g.completed_at != null
@@ -65,9 +62,6 @@ export default function Dashboard() {
   const doneCount = todaysGoals.filter((g) => g.status === 'completed').length;
   const todayPercent = todaysGoals.length === 0
     ? 0 : Math.round((doneCount / todaysGoals.length) * 100);
-  const upcoming = goals
-    .filter((g) => g.status === 'active' && g.deadline > today && g.duration_type !== 'daily')
-    .slice(0, 3);
   const hasAnyGoals = goals.length > 0;
 
   const hour = new Date().getHours();
@@ -126,12 +120,6 @@ export default function Dashboard() {
                 </Text>
               </View>
               <ProgressBar percent={todayPercent} />
-              {(profile?.current_streak ?? 0) > 0 ? (
-                <Text style={{ color: c.muted, fontSize: 13 }}>
-                  {profile?.current_streak}-day streak
-                  {profile?.last_activity_date !== today ? ' — do one thing today to keep it.' : ' — kept alive today.'}
-                </Text>
-              ) : null}
             </View>
 
             <SectionHeading>Today&apos;s goals</SectionHeading>
@@ -192,37 +180,12 @@ export default function Dashboard() {
           </>
         )}
 
-        <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-          <View style={styles.row}>
-            <Text style={[styles.cardTitle, { color: c.text }]}>
-              Level {level.level} · {level.title}
-            </Text>
-            <Text style={{ color: c.muted, fontSize: 13 }}>
-              {level.xpNeededForNext - level.xpIntoLevel} XP to Level {level.level + 1}
-            </Text>
-          </View>
-          <ProgressBar percent={level.progressPercent} />
-        </View>
-
-        <Text style={[styles.motivation, { color: c.text }]}>{motivationForToday()}</Text>
-
-        {upcoming.length > 0 ? (
-          <>
-            <SectionHeading>Upcoming</SectionHeading>
-            {upcoming.map((g) => (
-              <Pressable
-                key={g.id}
-                onPress={() => router.push({ pathname: '/goal/[id]', params: { id: g.id } })}
-                style={[styles.upcomingRow, { borderColor: c.border }]}
-              >
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text numberOfLines={1} style={{ color: c.text, fontWeight: '600' }}>{g.title}</Text>
-                  <Text style={{ color: c.muted, fontSize: 12 }}>{g.category}</Text>
-                </View>
-                <Text style={{ color: c.muted, fontSize: 13 }}>by {g.deadline}</Text>
-              </Pressable>
-            ))}
-          </>
+        {hasAnyGoals ? (
+          <Button
+            label="Create a goal"
+            variant="ghost"
+            onPress={() => router.push('/(tabs)/create')}
+          />
         ) : null}
       </ScrollView>
 
@@ -260,11 +223,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   taskTitle: { fontSize: 16, fontWeight: '600' },
-  motivation: { fontSize: 16, fontWeight: '600', lineHeight: 23, paddingHorizontal: spacing.xs },
-  upcomingRow: {
-    borderBottomWidth: 1, paddingVertical: spacing.md,
-    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-  },
   toast: {
     position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.lg,
     borderRadius: radius.md, padding: spacing.md, alignSelf: 'center', maxWidth: 560,
