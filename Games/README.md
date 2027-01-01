@@ -8,3 +8,4 @@ Games built with Muse.
   faceted mountains and pine forests. Milestone 01 is in place: a ~3 km
   curved highway, drivable car, chase camera and keyboard controls; traffic
   and multiplayer come in later milestones. See its README for how to run it.
+  ▶ [Play it in your browser](https://gulzarpeercodes.github.io/Cute-muse/highway-driving-simulator/)

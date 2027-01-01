@@ -26,5 +26,6 @@ Everything here is kept separately under its own heading.
   stylised low-poly world of faceted mountains and pine forests.
   Milestone 01: a ~3 km curved highway, drivable car, chase camera and
   keyboard controls. Traffic and multiplayer come in later milestones.
+  ▶ [Play it in your browser](https://gulzarpeercodes.github.io/Cute-muse/highway-driving-simulator/)
 
 More headings will be added as Muhammad decides them.
