@@ -37,8 +37,11 @@ export function motivationForToday(date = new Date()): string {
   return MOTIVATION_LINES[day % MOTIVATION_LINES.length];
 }
 
+// Local calendar date (YYYY-MM-DD). Using UTC here made "today" wrong
+// in the early morning in timezones ahead of UTC (e.g. IST).
 export function isoDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function addDays(iso: string, days: number): string {

@@ -8,7 +8,7 @@ import { ProgressBar } from './ui';
 export function goalPercent(goal: Goal): number {
   if (goal.status === 'completed') return 100;
   if (goal.target_value <= 0) return 0;
-  return Math.min(100, Math.round((goal.current_progress / goal.target_value) * 100));
+  return Math.max(0, Math.min(100, Math.round((goal.current_progress / goal.target_value) * 100)));
 }
 
 export function daysLeft(goal: Goal): number {
@@ -57,8 +57,8 @@ export function GoalCard({ goal }: { goal: Goal }) {
 
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm, marginBottom: spacing.md },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
   category: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
   xp: { fontSize: 13, fontWeight: '800' },
-  title: { fontSize: 18, fontWeight: '700' },
+  title: { fontSize: 18, fontWeight: '700', flexShrink: 1 },
 });

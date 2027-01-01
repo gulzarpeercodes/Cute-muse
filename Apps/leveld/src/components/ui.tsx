@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput,
+  ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput,
   View, type TextInputProps,
 } from 'react-native';
 import { radius, spacing, useColors } from '../theme';
@@ -67,10 +67,43 @@ export function TextField(props: TextInputProps & { label: string }) {
 export function ProgressBar({ percent }: { percent: number }) {
   const c = useColors();
   const clamped = Math.max(0, Math.min(100, percent));
+  const anim = useRef(new Animated.Value(clamped)).current;
+  useEffect(() => {
+    Animated.timing(anim, { toValue: clamped, duration: 450, useNativeDriver: false }).start();
+  }, [anim, clamped]);
+  const width = anim.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] });
   return (
     <View style={[styles.track, { backgroundColor: c.border }]}>
-      <View style={[styles.fill, { backgroundColor: c.accent, width: `${clamped}%` }]} />
+      <Animated.View style={[styles.fill, { backgroundColor: c.accent, width }]} />
     </View>
+  );
+}
+
+export function SectionHeading({ children }: { children: React.ReactNode }) {
+  const c = useColors();
+  return <Text style={[styles.heading, { color: c.text }]}>{children}</Text>;
+}
+
+// One tappable row used for menus (Profile, Goals) so advanced features
+// stay one tap away without crowding the tab bar.
+export function MenuRow({ title, subtitle, onPress }: {
+  title: string; subtitle?: string; onPress: () => void;
+}) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.menuRow, {
+        backgroundColor: c.surface, borderColor: c.border, opacity: pressed ? 0.7 : 1,
+      }]}
+    >
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[styles.menuTitle, { color: c.text }]}>{title}</Text>
+        {subtitle ? <Text style={{ color: c.muted, fontSize: 13 }}>{subtitle}</Text> : null}
+      </View>
+      <Text style={{ color: c.muted, fontSize: 18 }}>›</Text>
+    </Pressable>
   );
 }
 
@@ -89,12 +122,23 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
   );
 }
 
-export function EmptyState({ title, body }: { title: string; body: string }) {
+export function EmptyState({ title, body, actionLabel, onAction }: {
+  title: string; body: string; actionLabel?: string; onAction?: () => void;
+}) {
   const c = useColors();
   return (
     <View style={[styles.empty, { borderColor: c.border }]}>
-      <Text style={[styles.emptyTitle, { color: c.text }]}>{title}</Text>
-      <Text style={{ color: c.muted, textAlign: 'center' }}>{body}</Text>
+      <Text style={[styles.emptyTitle, { color: c.text, textAlign: 'center' }]}>{title}</Text>
+      <Text style={{ color: c.muted, textAlign: 'center', lineHeight: 20 }}>{body}</Text>
+      {actionLabel && onAction ? (
+        <Pressable
+          onPress={onAction}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.emptyButton, { backgroundColor: c.accent, opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Text style={{ color: c.onAccent, fontWeight: '700' }}>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -123,14 +167,14 @@ export function ConfigNotice() {
 }
 
 const styles = StyleSheet.create({
-  screenInner: { padding: spacing.lg, paddingTop: spacing.xl, gap: spacing.md },
+  screenInner: { padding: spacing.lg, paddingTop: spacing.xl, gap: spacing.md, width: '100%', maxWidth: 640, alignSelf: 'center' },
   title: { fontSize: 32, fontWeight: '800', letterSpacing: -0.5 },
   subtitle: { fontSize: 15, lineHeight: 21 },
   button: {
     borderRadius: radius.md, borderWidth: 1, paddingVertical: 14,
     alignItems: 'center', marginBottom: spacing.sm,
   },
-  buttonText: { fontSize: 16, fontWeight: '700' },
+  buttonText: { fontSize: 16, fontWeight: '700', textAlign: 'center' },
   label: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
   input: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
   track: { height: 8, borderRadius: 4, overflow: 'hidden' },
@@ -139,4 +183,11 @@ const styles = StyleSheet.create({
   empty: { borderWidth: 1, borderStyle: 'dashed', borderRadius: radius.md, padding: spacing.lg, alignItems: 'center', gap: 6 },
   emptyTitle: { fontSize: 17, fontWeight: '700' },
   notice: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, gap: 6 },
+  heading: { fontSize: 20, fontWeight: '800', letterSpacing: -0.3, marginTop: spacing.sm },
+  menuRow: {
+    borderWidth: 1, borderRadius: radius.md, padding: spacing.md,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+  },
+  menuTitle: { fontSize: 16, fontWeight: '700' },
+  emptyButton: { borderRadius: radius.md, paddingHorizontal: 18, paddingVertical: 12, marginTop: spacing.sm },
 });

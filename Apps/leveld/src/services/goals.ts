@@ -4,7 +4,7 @@ import { awardAttributes, evaluateAchievements } from './progression';
 import { createFeedEvent } from './social';
 import type { AttributeGain } from '../lib/attributes';
 import type { AchievementDef } from '../lib/achievements';
-import { isoDate } from '../constants';
+import { addDays, isoDate } from '../constants';
 import type { Goal, GoalInput, GoalProgress, Profile, XpEvent } from '../types';
 
 export async function listGoals(userId: string): Promise<Goal[]> {
@@ -77,7 +77,8 @@ export async function logProgress(
   });
   if (progressError) throw progressError;
 
-  const next = Math.max(0, goal.current_progress + amount);
+  // Progress can be corrected downward, but never below 0 or past the target.
+  const next = Math.min(goal.target_value, Math.max(0, goal.current_progress + amount));
   const { data, error } = await supabase.from('goals')
     .update({ current_progress: next }).eq('id', goal.id).select().single();
   if (error) throw error;
@@ -102,14 +103,15 @@ export async function touchStreak(
   if (profile.last_activity_date === today) {
     return { current: profile.current_streak, longest: profile.longest_streak };
   }
-  const yesterday = isoDate(new Date(Date.now() - 86400000));
+  const yesterday = addDays(today, -1);
   const streak = profile.last_activity_date === yesterday ? profile.current_streak + 1 : 1;
   const longest = Math.max(profile.longest_streak, streak);
-  await supabase.from('profiles').update({
+  const { error } = await supabase.from('profiles').update({
     current_streak: streak,
     longest_streak: longest,
     last_activity_date: today,
   }).eq('id', profile.id);
+  if (error) throw error;
   return { current: streak, longest };
 }
 
@@ -128,6 +130,16 @@ export interface CompletionResult {
 // The xp_events table has a unique index per goal, so a goal can never
 // award XP twice even if this is called again.
 export async function completeGoal(profile: Profile, goal: Goal): Promise<CompletionResult> {
+  // Already completed: never award XP twice or move completed_at.
+  if (goal.status === 'completed') {
+    const level = levelFromXp(profile.total_xp);
+    return {
+      xpEarned: 0, note: 'This goal was already completed.',
+      attributeGains: [], achievementsUnlocked: [],
+      levelBefore: level.level, levelAfter: level.level,
+      leveledUp: false, newLevelTitle: level.title,
+    };
+  }
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const { data: todays, error: xpError } = await supabase
     .from('xp_events').select('amount').eq('user_id', profile.id)
@@ -137,11 +149,20 @@ export async function completeGoal(profile: Profile, goal: Goal): Promise<Comple
 
   const award = xpAwardForGoal(goal, earnedToday);
 
-  const { error: goalError } = await supabase.from('goals').update({
+  const { data: updated, error: goalError } = await supabase.from('goals').update({
     status: 'completed',
     current_progress: Math.max(goal.current_progress, goal.target_value),
     completed_at: new Date().toISOString(),
-  }).eq('id', goal.id);
+  }).eq('id', goal.id).neq('status', 'completed').select('id');
+  if (!goalError && (!updated || updated.length === 0)) {
+    const level = levelFromXp(profile.total_xp);
+    return {
+      xpEarned: 0, note: 'This goal was already completed.',
+      attributeGains: [], achievementsUnlocked: [],
+      levelBefore: level.level, levelAfter: level.level,
+      leveledUp: false, newLevelTitle: level.title,
+    };
+  }
   if (goalError) throw goalError;
 
   if (award.xp > 0) {

@@ -90,7 +90,7 @@ export async function fetchWrapped(userId: string, year: number): Promise<Wrappe
   for (let i = 1; i < activeKeys.length; i++) {
     const prev = new Date(activeKeys[i - 1] + 'T00:00:00').getTime();
     const cur = new Date(activeKeys[i] + 'T00:00:00').getTime();
-    run = cur - prev === 86400000 ? run + 1 : 1;
+    run = Math.round((cur - prev) / 86400000) === 1 ? run + 1 : 1;
     longest = Math.max(longest, run);
   }
 

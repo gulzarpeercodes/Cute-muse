@@ -197,7 +197,7 @@ export function streakHistory(data: AnalyticsData): {
   let previous: Date | null = null;
   for (const key of sorted) {
     const date = new Date(key + 'T00:00:00');
-    run = previous && (date.getTime() - previous.getTime()) / 86400000 === 1 ? run + 1 : 1;
+    run = previous && Math.round((date.getTime() - previous.getTime()) / 86400000) === 1 ? run + 1 : 1;
     longestRun = Math.max(longestRun, run);
     previous = date;
   }

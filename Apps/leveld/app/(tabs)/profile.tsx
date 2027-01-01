@@ -6,7 +6,7 @@ import { useAuth } from '../../src/providers/AuthProvider';
 import { signOut, updateProfile } from '../../src/services/auth';
 import { levelFromXp } from '../../src/lib/xp';
 import { CATEGORIES } from '../../src/constants';
-import { Button, Chip, ErrorText, Screen, Subtitle, TextField, Title } from '../../src/components/ui';
+import { Button, Chip, ErrorText, MenuRow, ProgressBar, Screen, SectionHeading, Subtitle, TextField, Title } from '../../src/components/ui';
 import { spacing, useColors } from '../../src/theme';
 import { normalizeAttributes } from '../../src/lib/attributes';
 import { computeStats, listAchievements } from '../../src/services/progression';
@@ -99,11 +99,30 @@ export default function Profile() {
         Streak: {profile?.current_streak ?? 0} day{(profile?.current_streak ?? 0) === 1 ? '' : 's'}
         {' '}· Longest: {profile?.longest_streak ?? 0} days
       </Subtitle>
+      <View style={{ gap: spacing.sm }}>
+        <Subtitle>
+          {level.xpIntoLevel} / {level.xpNeededForNext} XP toward Level {level.level + 1}
+        </Subtitle>
+        <ProgressBar percent={level.progressPercent} />
+      </View>
       <AttributesCard attributes={normalizeAttributes(profile?.attributes)} />
       <AchievementsCard unlockedKeys={unlockedKeys} stats={stats} />
-      <Button label="View progress" variant="ghost" onPress={() => router.push('/(tabs)/progress')} />
-      <Button label="Year Wrapped" variant="ghost" onPress={() => router.push('/wrapped')} />
-      <Button label="Challenges & Boss Battles" variant="ghost" onPress={() => router.push('/challenges')} />
+      <SectionHeading>Explore</SectionHeading>
+      <MenuRow title="Rewards" subtitle="Rewards you have unlocked and claimed"
+        onPress={() => router.push('/(tabs)/rewards')} />
+      <MenuRow title="Friends & Social" subtitle="Friends, feed, leaderboards, Progress Twin"
+        onPress={() => router.push('/(tabs)/social')} />
+      <MenuRow title="Progress & statistics" subtitle="Charts, streaks and detailed analytics"
+        onPress={() => router.push('/(tabs)/progress')} />
+      <MenuRow title="Challenges & Boss Battles" subtitle="Timed challenges with daily check-ins"
+        onPress={() => router.push('/challenges')} />
+      <MenuRow title="LEVELD Coach" subtitle="Simple next steps from your real goals"
+        onPress={() => router.push('/coach')} />
+      <MenuRow title="Year Wrapped" subtitle="Your year in review"
+        onPress={() => router.push('/wrapped')} />
+      <SectionHeading>Settings</SectionHeading>
+      <MenuRow title="Replay tutorial" subtitle="See the beginner guide again"
+        onPress={() => router.push({ pathname: '/onboarding', params: { revisit: '1' } })} />
       <ErrorText message={error} />
       {saved ? <Subtitle>Saved.</Subtitle> : null}
       <TextField label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" />

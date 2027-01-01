@@ -1,4 +1,5 @@
 import type { Difficulty, DurationType, Goal } from '../types';
+import { isoDate } from '../constants';
 
 export const ATTRIBUTE_KEYS = [
   'strength', 'intelligence', 'discipline',
@@ -76,7 +77,7 @@ export function attributeGainsForGoal(
   const primary = CATEGORY_ATTRIBUTE[goal.category] ?? 'discipline';
   gains.set(primary, main);
   gains.set('discipline', (gains.get('discipline') ?? 0) + Math.max(1, Math.round(main / 3)));
-  const today = now.toISOString().slice(0, 10);
+  const today = isoDate(now);
   if (goal.deadline >= today) {
     gains.set('consistency', Math.max(1, Math.round(main / 2)));
   }

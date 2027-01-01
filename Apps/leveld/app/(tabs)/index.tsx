@@ -1,16 +1,23 @@
-import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator, Animated, Pressable, RefreshControl, ScrollView,
+  StyleSheet, Text, View,
+} from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../../src/providers/AuthProvider';
-import { listGoals } from '../../src/services/goals';
-import { weekTeaser } from '../../src/services/analytics';
+import { completeGoal, listGoals, logProgress } from '../../src/services/goals';
 import { levelFromXp } from '../../src/lib/xp';
 import { isoDate, motivationForToday } from '../../src/constants';
-import { GoalCard, goalPercent } from '../../src/components/GoalCard';
-import { Button, EmptyState, ErrorText, ProgressBar, Subtitle, Title } from '../../src/components/ui';
+import {
+  EmptyState, ErrorText, ProgressBar, SectionHeading, Subtitle, Title,
+} from '../../src/components/ui';
 import { radius, spacing, useColors } from '../../src/theme';
 import type { Goal } from '../../src/types';
 
+// Home answers one question: "What do I do today?"
+// Greeting, today's progress, today's checklist, level, one motivation
+// line, and the next few upcoming goals. Everything detailed (analytics,
+// coach, challenges, rewards, social) lives behind Profile / Goals.
 export default function Dashboard() {
   const c = useColors();
   const router = useRouter();
@@ -18,7 +25,9 @@ export default function Dashboard() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [teaser, setTeaser] = useState<{ xpThisWeek: number; activeDaysThisWeek: number } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastAnim = useRef(new Animated.Value(0)).current;
 
   const load = useCallback(async () => {
     if (!session) return;
@@ -26,7 +35,6 @@ export default function Dashboard() {
     try {
       await refreshProfile();
       setGoals(await listGoals(session.user.id));
-      weekTeaser(session.user.id).then(setTeaser).catch(() => setTeaser(null));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load your goals.');
     } finally { setLoading(false); }
@@ -34,117 +42,231 @@ export default function Dashboard() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  useEffect(() => {
+    if (!toast) return;
+    toastAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(toastAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
+      Animated.delay(2600),
+      Animated.timing(toastAnim, { toValue: 0, duration: 300, useNativeDriver: true }),
+    ]).start(() => setToast(null));
+  }, [toast, toastAnim]);
+
   const level = levelFromXp(profile?.total_xp ?? 0);
   const today = isoDate(new Date());
-  const active = goals.filter((g) => g.status === 'active');
-  const todaysGoals = active.filter((g) => g.deadline <= today || g.duration_type === 'daily');
-  const upcoming = active.filter((g) => !todaysGoals.includes(g)).slice(0, 3);
-  const dailyPercent = active.length === 0
-    ? 0
-    : Math.round(active.reduce((sum, g) => sum + goalPercent(g), 0) / active.length);
+  const completedToday = (g: Goal) =>
+    g.status === 'completed' && g.completed_at != null
+    && isoDate(new Date(g.completed_at)) === today;
+  // Today's list: active goals due today or overdue, plus daily goals,
+  // plus anything already completed today (so the tick stays visible).
+  const todaysGoals = goals.filter((g) =>
+    completedToday(g)
+    || (g.status === 'active' && (g.deadline <= today || g.duration_type === 'daily')));
+  const doneCount = todaysGoals.filter((g) => g.status === 'completed').length;
+  const todayPercent = todaysGoals.length === 0
+    ? 0 : Math.round((doneCount / todaysGoals.length) * 100);
+  const upcoming = goals
+    .filter((g) => g.status === 'active' && g.deadline > today && g.duration_type !== 'daily')
+    .slice(0, 3);
+  const hasAnyGoals = goals.length > 0;
+
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const name = profile?.display_name?.trim() || profile?.username;
+
+  // One tap on the circle: log one step, or finish the goal (with XP)
+  // when that step reaches the target.
+  async function onTick(goal: Goal) {
+    if (!profile || goal.status !== 'active' || busyId) return;
+    setBusyId(goal.id); setError(null);
+    try {
+      if (goal.current_progress + 1 >= goal.target_value) {
+        const result = await completeGoal(profile, goal);
+        setToast(result.leveledUp
+          ? `Level up! You are now Level ${result.levelAfter} · ${result.newLevelTitle}  (+${result.xpEarned} XP)`
+          : `Done. +${result.xpEarned} XP`);
+      } else {
+        await logProgress(profile, goal, 1);
+        setToast(`Progress logged: ${goal.current_progress + 1} / ${goal.target_value} ${goal.unit}`);
+      }
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update that goal.');
+    } finally { setBusyId(null); }
+  }
 
   return (
-    <ScrollView
-      style={{ backgroundColor: c.background }}
-      contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.xl, gap: spacing.md }}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-    >
-      <View>
-        <Subtitle>{greeting}{profile?.username ? `, ${profile.username}` : ''}</Subtitle>
-        <Title>Level {level.level} · {level.title}</Title>
-      </View>
-
-      <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-        <View style={styles.row}>
-          <Text style={{ color: c.text, fontWeight: '700' }}>{profile?.total_xp ?? 0} XP total</Text>
-          <Text style={{ color: c.muted }}>
-            {level.xpNeededForNext - level.xpIntoLevel} XP to Level {level.level + 1}
-          </Text>
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+      >
+        <View>
+          <Title>{greeting}{name ? `, ${name}` : ''}</Title>
+          <Subtitle>Here is your day, one step at a time.</Subtitle>
         </View>
-        <ProgressBar percent={level.progressPercent} />
-        <View style={styles.row}>
-          <Text style={{ color: c.muted }}>Daily progress: {dailyPercent}%</Text>
-          <Text style={{ color: c.muted }}>
-            Streak: {profile?.current_streak ?? 0} day{(profile?.current_streak ?? 0) === 1 ? '' : 's'}
-            {' '}(best {profile?.longest_streak ?? 0})
-          </Text>
-        </View>
-        {(profile?.current_streak ?? 0) > 0 && profile?.last_activity_date !== today ? (
-          <Text style={{ color: c.danger, fontWeight: '600' }}>
-            Your {profile?.current_streak}-day streak is at risk — log some progress today to protect it.
-          </Text>
-        ) : null}
-      </View>
 
-      <View style={[styles.card, { backgroundColor: c.accent, borderColor: c.accent }]}>
-        <Text style={{ color: c.onAccent, fontSize: 16, fontWeight: '600', lineHeight: 22 }}>
-          {motivationForToday()}
-        </Text>
-      </View>
+        <ErrorText message={error} />
+        {loading && goals.length === 0 ? <ActivityIndicator color={c.text} /> : null}
 
-      {teaser ? (
-        <Pressable
-          onPress={() => router.push('/(tabs)/progress')}
-          style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
-        >
+        {!loading && !hasAnyGoals ? (
+          <EmptyState
+            title="You haven't created any goals yet."
+            body="Start small. One simple goal for today is enough."
+            actionLabel="Create your first goal"
+            onAction={() => router.push('/(tabs)/create')}
+          />
+        ) : (
+          <>
+            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+              <View style={styles.row}>
+                <Text style={[styles.cardTitle, { color: c.text }]}>Today&apos;s progress</Text>
+                <Text style={{ color: c.muted }}>
+                  {doneCount} of {todaysGoals.length} done
+                </Text>
+              </View>
+              <ProgressBar percent={todayPercent} />
+              {(profile?.current_streak ?? 0) > 0 ? (
+                <Text style={{ color: c.muted, fontSize: 13 }}>
+                  {profile?.current_streak}-day streak
+                  {profile?.last_activity_date !== today ? ' — do one thing today to keep it.' : ' — kept alive today.'}
+                </Text>
+              ) : null}
+            </View>
+
+            <SectionHeading>Today&apos;s goals</SectionHeading>
+            {todaysGoals.length === 0 && !loading ? (
+              <EmptyState
+                title="Nothing due today"
+                body="Enjoy the calm, or add one small goal for today."
+                actionLabel="Create a goal"
+                onAction={() => router.push('/(tabs)/create')}
+              />
+            ) : todaysGoals.map((g) => {
+              const done = g.status === 'completed';
+              return (
+                <View
+                  key={g.id}
+                  style={[styles.taskRow, { backgroundColor: c.surface, borderColor: c.border }]}
+                >
+                  <Pressable
+                    onPress={() => onTick(g)}
+                    disabled={done || busyId === g.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={done ? `${g.title} completed` : `Mark progress on ${g.title}`}
+                    style={[styles.tick, {
+                      borderColor: done ? c.accent : c.muted,
+                      backgroundColor: done ? c.accent : 'transparent',
+                    }]}
+                  >
+                    {busyId === g.id
+                      ? <ActivityIndicator size="small" color={c.text} />
+                      : done
+                        ? <Text style={{ color: c.onAccent, fontWeight: '800' }}>✓</Text>
+                        : null}
+                  </Pressable>
+                  <Pressable
+                    style={{ flex: 1, minWidth: 0 }}
+                    onPress={() => router.push({ pathname: '/goal/[id]', params: { id: g.id } })}
+                  >
+                    <Text
+                      numberOfLines={2}
+                      style={[styles.taskTitle, {
+                        color: done ? c.muted : c.text,
+                        textDecorationLine: done ? 'line-through' : 'none',
+                      }]}
+                    >
+                      {g.title}
+                    </Text>
+                    <Text style={{ color: c.muted, fontSize: 12 }}>
+                      {g.category}
+                      {!done && g.target_value > 1
+                        ? ` · ${g.current_progress} / ${g.target_value} ${g.unit}`
+                        : ''}
+                      {!done && g.deadline < today ? ' · overdue' : ''}
+                    </Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </>
+        )}
+
+        <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
           <View style={styles.row}>
-            <Text style={{ color: c.text, fontWeight: '700' }}>This week</Text>
-            <Text style={{ color: c.muted }}>View analytics →</Text>
+            <Text style={[styles.cardTitle, { color: c.text }]}>
+              Level {level.level} · {level.title}
+            </Text>
+            <Text style={{ color: c.muted, fontSize: 13 }}>
+              {level.xpNeededForNext - level.xpIntoLevel} XP to Level {level.level + 1}
+            </Text>
           </View>
-          <Text style={{ color: c.muted }}>
-            {teaser.xpThisWeek} XP earned · {teaser.activeDaysThisWeek} active day{teaser.activeDaysThisWeek === 1 ? '' : 's'}
-          </Text>
-        </Pressable>
-      ) : null}
-
-      <ErrorText message={error} />
-      {loading && goals.length === 0 ? <ActivityIndicator color={c.text} /> : null}
-
-      <Text style={[styles.heading, { color: c.text }]}>Today&apos;s goals</Text>
-      {todaysGoals.length === 0 && !loading
-        ? <EmptyState title="Nothing due today" body="Create a daily goal and start earning XP." />
-        : todaysGoals.map((g) => <GoalCard key={g.id} goal={g} />)}
-
-      {upcoming.length > 0 ? (
-        <>
-          <Text style={[styles.heading, { color: c.text }]}>Upcoming</Text>
-          {upcoming.map((g) => <GoalCard key={g.id} goal={g} />)}
-        </>
-      ) : null}
-
-      <Pressable
-        onPress={() => router.push('/coach')}
-        style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
-      >
-        <View style={styles.row}>
-          <Text style={{ color: c.text, fontWeight: '700' }}>LEVELD Coach</Text>
-          <Text style={{ color: c.muted }}>Your next step →</Text>
+          <ProgressBar percent={level.progressPercent} />
         </View>
-        <Text style={{ color: c.muted }}>
-          A plan for your week, from your real goals and pace.
-        </Text>
-      </Pressable>
-      <Pressable
-        onPress={() => router.push('/challenges')}
-        style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
-      >
-        <View style={styles.row}>
-          <Text style={{ color: c.text, fontWeight: '700' }}>Challenges & Boss Battles</Text>
-          <Text style={{ color: c.muted }}>Check in →</Text>
-        </View>
-        <Text style={{ color: c.muted }}>
-          7-day reading, 30-day fitness, or face a boss.
-        </Text>
-      </Pressable>
-      <Button label="+ New goal" onPress={() => router.push('/(tabs)/create')} />
-    </ScrollView>
+
+        <Text style={[styles.motivation, { color: c.text }]}>{motivationForToday()}</Text>
+
+        {upcoming.length > 0 ? (
+          <>
+            <SectionHeading>Upcoming</SectionHeading>
+            {upcoming.map((g) => (
+              <Pressable
+                key={g.id}
+                onPress={() => router.push({ pathname: '/goal/[id]', params: { id: g.id } })}
+                style={[styles.upcomingRow, { borderColor: c.border }]}
+              >
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text numberOfLines={1} style={{ color: c.text, fontWeight: '600' }}>{g.title}</Text>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>{g.category}</Text>
+                </View>
+                <Text style={{ color: c.muted, fontSize: 13 }}>by {g.deadline}</Text>
+              </Pressable>
+            ))}
+          </>
+        ) : null}
+      </ScrollView>
+
+      {toast ? (
+        <Animated.View
+          style={[styles.toast, {
+            backgroundColor: c.accent,
+            opacity: toastAnim,
+            transform: [{
+              translateY: toastAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }),
+            }],
+          }]}
+        >
+          <Text style={{ color: c.onAccent, fontWeight: '700', textAlign: 'center' }}>{toast}</Text>
+        </Animated.View>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  content: {
+    padding: spacing.lg, paddingTop: spacing.xl, gap: spacing.md,
+    width: '100%', maxWidth: 640, alignSelf: 'center', paddingBottom: spacing.xl,
+  },
   card: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
-  row: { flexDirection: 'row', justifyContent: 'space-between' },
-  heading: { fontSize: 20, fontWeight: '800', marginTop: spacing.sm },
+  cardTitle: { fontSize: 16, fontWeight: '700', flexShrink: 1 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
+  taskRow: {
+    borderWidth: 1, borderRadius: radius.md, padding: spacing.md,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+  },
+  tick: {
+    width: 32, height: 32, borderRadius: 16, borderWidth: 2,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  taskTitle: { fontSize: 16, fontWeight: '600' },
+  motivation: { fontSize: 16, fontWeight: '600', lineHeight: 23, paddingHorizontal: spacing.xs },
+  upcomingRow: {
+    borderBottomWidth: 1, paddingVertical: spacing.md,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+  },
+  toast: {
+    position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.lg,
+    borderRadius: radius.md, padding: spacing.md, alignSelf: 'center', maxWidth: 560,
+  },
 });

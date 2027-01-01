@@ -1,5 +1,5 @@
-import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Animated, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../src/providers/AuthProvider';
 import {
@@ -25,6 +25,14 @@ export default function GoalDetail() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<string | null>(null);
+  const celebrationAnim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!celebration) return;
+    celebrationAnim.setValue(0);
+    Animated.spring(celebrationAnim, {
+      toValue: 1, friction: 6, tension: 80, useNativeDriver: true,
+    }).start();
+  }, [celebration, celebrationAnim]);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -90,9 +98,13 @@ export default function GoalDetail() {
 
       <ErrorText message={error} />
       {celebration ? (
-        <View style={[styles.card, { backgroundColor: c.accent, borderColor: c.accent }]}>
-          <Text style={{ color: c.onAccent, fontSize: 17, fontWeight: '800' }}>{celebration}</Text>
-        </View>
+        <Animated.View style={[styles.card, {
+          backgroundColor: c.accent, borderColor: c.accent,
+          opacity: celebrationAnim,
+          transform: [{ scale: celebrationAnim.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }],
+        }]}>
+          <Text style={{ color: c.onAccent, fontSize: 17, fontWeight: '800', lineHeight: 24 }}>{celebration}</Text>
+        </Animated.View>
       ) : null}
 
       {isActive ? (
