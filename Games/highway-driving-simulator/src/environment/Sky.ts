@@ -22,10 +22,10 @@ export class Sky {
 
     this.group.add(this.buildDome());
 
-    const hemisphere = new THREE.HemisphereLight(0xbfd9ee, 0x51683f, 0.7);
+    const hemisphere = new THREE.HemisphereLight(0xc4dcee, 0x4a5a3e, 0.85);
     this.group.add(hemisphere);
 
-    this.sun = new THREE.DirectionalLight(PALETTE.sun, 2.55);
+    this.sun = new THREE.DirectionalLight(PALETTE.sun, 2.45);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(CONFIG.rendering.shadowMapSize, CONFIG.rendering.shadowMapSize);
     const extent = CONFIG.rendering.shadowExtent;
@@ -37,6 +37,10 @@ export class Sky {
     this.sun.shadow.camera.far = 420;
     this.sun.shadow.bias = -0.00015;
     this.sun.shadow.normalBias = 0.18;
+    // Softer, less harsh shadows: partial intensity + wide soft radius,
+    // with the hemisphere fill lifting the shaded side naturally.
+    this.sun.shadow.intensity = 0.78;
+    this.sun.shadow.radius = 6;
     this.group.add(this.sun, this.sun.target);
 
     this.clouds = this.buildClouds();

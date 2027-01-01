@@ -16,20 +16,20 @@ export function GameOverOverlay({ hud, onRestart, onMainMenu }: Props) {
   return (
     <div className="overlay overlay-gameover">
       <div className="overlay-card gameover-card">
-        <p className="overlay-kicker gameover-kicker">You left the highway</p>
+        <p className="overlay-kicker gameover-kicker">Run ended — you left the highway</p>
         <h1 className="gameover-title">GAME OVER</h1>
 
         <dl className="gameover-stats">
           <div>
-            <dt>Final score</dt>
+            <dt>Score</dt>
             <dd>{hud.score.toLocaleString()}</dd>
           </div>
           <div>
-            <dt>Distance travelled</dt>
+            <dt>Distance</dt>
             <dd>{formatDistance(hud.distanceM)}</dd>
           </div>
           <div>
-            <dt>Maximum speed</dt>
+            <dt>Top speed</dt>
             <dd>
               {hud.maxSpeedKmh} <span className="stat-unit">km/h</span>
             </dd>

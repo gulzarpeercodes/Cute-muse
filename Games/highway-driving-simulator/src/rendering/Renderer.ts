@@ -33,7 +33,7 @@ export class Renderer {
     // at negligible runtime cost (generated once, no HDR download).
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.18;
+    this.scene.environmentIntensity = 0.22;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(

@@ -27,6 +27,7 @@ export class Vegetation {
     this.group.add(this.buildRocks());
     this.group.add(this.buildGrassTufts());
     this.group.add(this.buildBushes());
+    this.group.add(this.buildGroundDetail());
   }
 
   /** Random spot beside the road; `minOffset`/`maxOffset` are metres from centre. */
@@ -103,9 +104,18 @@ export class Vegetation {
     const euler = new THREE.Euler();
     const scale = new THREE.Vector3();
     placements.forEach((p, i) => {
-      euler.set(0, this.rng.range(0, Math.PI * 2), 0);
+      // Slight random lean so no two trees stand identically.
+      euler.set(
+        this.rng.range(-0.045, 0.045),
+        this.rng.range(0, Math.PI * 2),
+        this.rng.range(-0.045, 0.045),
+      );
       quaternion.setFromEuler(euler);
-      scale.set(p.scale * this.rng.range(0.85, 1.15), p.scale, p.scale * this.rng.range(0.85, 1.15));
+      scale.set(
+        p.scale * this.rng.range(0.72, 1.3),
+        p.scale * this.rng.range(0.82, 1.28),
+        p.scale * this.rng.range(0.72, 1.3),
+      );
       matrix.compose(p.position, quaternion, scale);
       mesh.setMatrixAt(i, matrix);
       mesh.setColorAt(i, p.tint);
@@ -126,9 +136,9 @@ export class Vegetation {
     const geometry = new THREE.CircleGeometry(radius, 10);
     geometry.rotateX(-Math.PI / 2);
     const material = new THREE.MeshBasicMaterial({
-      color: 0x14401c,
+      color: 0x1a2e1c,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.22,
       depthWrite: false,
     });
     const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
@@ -150,44 +160,51 @@ export class Vegetation {
   }
 
   private buildPines(): THREE.Group {
-    // Three pine variants — classic, tall/slim, short/bushy — each one
-    // merged vertex-coloured geometry, instanced separately.
+    // Six pine silhouettes so the forest never reads as copy-paste:
+    // classic, tall/slim, short/bushy, sparse alpine, droopy wide,
+    // and a young sapling. Each is one merged vertex-coloured geometry.
+    const D = PALETTE.pineDark, M = PALETTE.pine, L = PALETTE.pineLight;
     const variantTiers: [number, number, number, number][][] = [
-      // classic: radius, height, centreY, colour
-      [[1.6,2.4,2.1,PALETTE.pineDark],[1.3,2.2,3.4,PALETTE.pineDark],
-       [0.98,2.0,4.6,PALETTE.pine],[0.62,1.7,5.7,PALETTE.pineLight]],
+      // classic
+      [[1.6,2.4,2.1,D],[1.3,2.2,3.4,D],[0.98,2.0,4.6,M],[0.62,1.7,5.7,L]],
       // tall & slim
-      [[1.15,2.2,2.6,PALETTE.pineDark],[0.95,2.1,4.0,PALETTE.pine],
-       [0.72,1.9,5.3,PALETTE.pine],[0.48,1.6,6.5,PALETTE.pineLight],
-       [0.28,1.1,7.5,PALETTE.pineLight]],
+      [[1.15,2.2,2.6,D],[0.95,2.1,4.0,M],[0.72,1.9,5.3,M],[0.48,1.6,6.5,L],[0.28,1.1,7.5,L]],
       // short & bushy
-      [[1.9,2.0,1.7,PALETTE.pineDark],[1.45,1.9,2.9,PALETTE.pine],
-       [0.95,1.7,4.0,PALETTE.pineLight]],
+      [[1.9,2.0,1.7,D],[1.45,1.9,2.9,M],[0.95,1.7,4.0,L]],
+      // sparse alpine (gaps between tiers, long trunk)
+      [[1.25,1.5,3.0,D],[1.0,1.4,4.4,M],[0.72,1.3,5.7,M],[0.42,1.2,6.9,L]],
+      // droopy wide (flattened tiers)
+      [[2.05,1.5,1.9,D],[1.65,1.4,3.0,M],[1.15,1.3,4.05,M],[0.68,1.2,5.0,L]],
+      // young sapling
+      [[0.95,1.5,1.35,M],[0.68,1.35,2.35,M],[0.4,1.15,3.25,L]],
     ];
     const group = new THREE.Group();
     const positions = this.clusteredPlacements(CONFIG.world.pineCount, 11.5, 165);
     const allPlacements: { position: THREE.Vector3; scale: number }[] = [];
     variantTiers.forEach((tiers, variant) => {
+      const trunkH = variant === 3 ? 2.6 : variant === 5 ? 1.0 : 1.6;
       const trunk = paintGeometry(
-        new THREE.CylinderGeometry(0.13, 0.23, 1.6, 6).translate(0, 0.8, 0),
+        new THREE.CylinderGeometry(0.12, 0.24, trunkH, 6).translate(0, trunkH / 2, 0),
         PALETTE.trunk,
       );
       const parts = [trunk];
       for (const [radius, height, y, colour] of tiers) {
-        const cone = new THREE.ConeGeometry(radius, height, 8);
-        cone.translate(0, y, 0);
-        jitterVertices(cone, 0.09, this.rng);
+        const cone = new THREE.ConeGeometry(radius, height, 7 + (variant % 3));
+        // Slight off-axis drift per tier: organic, not a stacked wedding cake.
+        cone.translate(this.rng.range(-0.09, 0.09), y, this.rng.range(-0.09, 0.09));
+        jitterVertices(cone, 0.11, this.rng);
         parts.push(paintGeometry(cone, colour));
       }
       const geometry = mergePainted(parts);
-      const mine = positions.filter((_, i) => i % 3 === variant);
+      const mine = positions.filter((_, i) => i % variantTiers.length === variant);
       const placements = mine.map((position) => {
         position.y -= 0.25;
+        // Wide tint spread: deep blue-green through yellow-green.
         const tint = new THREE.Color().setHSL(
-          0.36 + this.rng.range(-0.035, 0.035), this.rng.range(0.22, 0.4),
-          this.rng.range(0.72, 0.98),
+          0.35 + this.rng.range(-0.055, 0.045), this.rng.range(0.16, 0.38),
+          this.rng.range(0.62, 1.02),
         );
-        const scale = this.rng.range(0.8, 1.65);
+        const scale = this.rng.range(0.7, 1.8);
         allPlacements.push({ position, scale });
         return { position, scale, tint };
       });
@@ -203,7 +220,7 @@ export class Vegetation {
       new THREE.CylinderGeometry(0.16, 0.3, 2.0, 6).translate(0, 1.0, 0),
       PALETTE.trunk,
     );
-    const canopyColours = [0x2f7d40, 0x418c46, PALETTE.tealTree, 0x277a52];
+    const canopyColours = [0x38663a, 0x476f3d, PALETTE.tealTree, 0x315c3a];
     const parts = [trunk];
     const blobs: [number, number, number, number][] = [
       [0, 3.4, 0, 1.9],
@@ -262,10 +279,10 @@ export class Vegetation {
   private buildBushes(): THREE.InstancedMesh {
     const parts: THREE.BufferGeometry[] = [];
     const blobs: [number, number, number, number, number][] = [
-      [0, 0.55, 0, 0.85, 0x2e6e38],
-      [0.65, 0.42, 0.2, 0.6, 0x387a40],
-      [-0.6, 0.45, -0.15, 0.62, 0x2a6334],
-      [0.1, 0.85, -0.3, 0.55, 0x41854a],
+      [0, 0.55, 0, 0.85, 0x2f5c33],
+      [0.65, 0.42, 0.2, 0.6, 0x3a6638],
+      [-0.6, 0.45, -0.15, 0.62, 0x2a5230],
+      [0.1, 0.85, -0.3, 0.55, 0x426e3e],
     ];
     for (const [x, y, z, r, colour] of blobs) {
       const blob = new THREE.IcosahedronGeometry(r, 0);
@@ -284,19 +301,85 @@ export class Vegetation {
     return this.instanced(geometry, placements, true, 'bushes');
   }
 
+  /**
+   * Subtle ground detail: wildflower specks in the meadows, fallen logs
+   * and stumps in the groves. All instanced, a few hundred instances.
+   */
+  private buildGroundDetail(): THREE.Group {
+    const group = new THREE.Group();
+
+    // Wildflowers: tiny faceted heads on thin stems, sparing colour pops.
+    const stem = paintGeometry(
+      new THREE.CylinderGeometry(0.016, 0.022, 0.42, 4).translate(0, 0.21, 0), 0x3a5c33);
+    const head = paintGeometry(
+      new THREE.IcosahedronGeometry(0.085, 0).translate(0, 0.47, 0), 0xffffff);
+    const flowerGeo = mergePainted([stem, head]);
+    const flowerColours = [0xf5eeda, 0xf2c94c, 0xc9a0dc, 0xe88ca0];
+    const flowers = this.clusteredPlacements(420, 9.2, 70, 0.55).map((position) => {
+      const tint = new THREE.Color(
+        flowerColours[Math.floor(this.rng.next() * flowerColours.length)]);
+      return { position, scale: this.rng.range(0.8, 1.5), tint };
+    });
+    group.add(this.instanced(flowerGeo, flowers, false, 'wildflowers'));
+
+    // Fallen logs: horizontal bark cylinders with pale cut ends.
+    const logParts: THREE.BufferGeometry[] = [];
+    const logBody = new THREE.CylinderGeometry(0.24, 0.3, 3.4, 7);
+    logBody.rotateZ(Math.PI / 2);
+    logBody.translate(0, 0.26, 0);
+    jitterVertices(logBody, 0.04, this.rng);
+    logParts.push(paintGeometry(logBody, 0x5d4030));
+    for (const endX of [1.71, -1.71]) {
+      const cap = new THREE.CircleGeometry(0.25, 9);
+      cap.rotateY(endX > 0 ? Math.PI / 2 : -Math.PI / 2);
+      cap.translate(endX, 0.26, 0);
+      logParts.push(paintGeometry(cap, 0xc8a878));
+    }
+    const logs = this.clusteredPlacements(64, 12, 120, 0.7).map((position) => {
+      position.y -= 0.08;
+      const tint = new THREE.Color().setHSL(0.07, 0.25, this.rng.range(0.75, 1));
+      return { position, scale: this.rng.range(0.7, 1.5), tint };
+    });
+    group.add(this.instanced(mergePainted(logParts), logs, true, 'fallen-logs'));
+
+    // Stumps.
+    const stumpParts: THREE.BufferGeometry[] = [];
+    const stumpBody = new THREE.CylinderGeometry(0.34, 0.44, 0.55, 8);
+    stumpBody.translate(0, 0.27, 0);
+    jitterVertices(stumpBody, 0.05, this.rng);
+    stumpParts.push(paintGeometry(stumpBody, 0x64452e));
+    const stumpTop = new THREE.CircleGeometry(0.33, 9);
+    stumpTop.rotateX(-Math.PI / 2);
+    stumpTop.translate(0, 0.56, 0);
+    stumpParts.push(paintGeometry(stumpTop, 0xc8a878));
+    const stumps = this.clusteredPlacements(90, 11, 110, 0.65).map((position) => {
+      position.y -= 0.06;
+      const tint = new THREE.Color().setHSL(0.07, 0.22, this.rng.range(0.78, 1));
+      return { position, scale: this.rng.range(0.7, 1.6), tint };
+    });
+    group.add(this.instanced(mergePainted(stumpParts), stumps, true, 'stumps'));
+    return group;
+  }
+
   private buildGrassTufts(): THREE.InstancedMesh {
-    const tuft = new THREE.ConeGeometry(0.32, 0.65, 5);
-    tuft.translate(0, 0.3, 0);
-    jitterVertices(tuft, 0.06, this.rng);
-    paintGeometry(tuft, 0x3f8438);
-    const geometry = mergePainted([tuft]);
+    // Three splayed blades per tuft reads as grass, not a green spike.
+    const blades: THREE.BufferGeometry[] = [];
+    for (const [ox, oz, tilt] of [[0, 0, 0], [0.16, 0.08, 0.35], [-0.15, -0.06, -0.3]] as const) {
+      const blade = new THREE.ConeGeometry(0.17, 0.72, 5);
+      blade.translate(0, 0.34, 0);
+      blade.rotateZ(tilt);
+      blade.translate(ox, 0, oz);
+      jitterVertices(blade, 0.05, this.rng);
+      blades.push(paintGeometry(blade, 0x42663a));
+    }
+    const geometry = mergePainted(blades);
 
     const placements = [];
     const tint = new THREE.Color();
     for (let i = 0; i < CONFIG.world.grassTuftCount; i++) {
       const position = this.scatter(8.9, 46);
       position.y -= 0.05;
-      tint.setHSL(0.3 + this.rng.range(-0.04, 0.04), 0.35, this.rng.range(0.8, 1.0));
+      tint.setHSL(0.27 + this.rng.range(-0.06, 0.05), this.rng.range(0.2, 0.42), this.rng.range(0.66, 1.05));
       placements.push({ position, scale: this.rng.range(0.7, 1.6), tint: tint.clone() });
     }
     return this.instanced(geometry, placements, false, 'grass-tufts');

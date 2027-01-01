@@ -57,13 +57,13 @@ export class CarModel {
   private buildBody(): void {
     const paint = new THREE.MeshPhysicalMaterial({
       color: CONFIG.car.paintColour,
-      roughness: 0.44,
+      roughness: 0.52,
       metalness: 0.1,
-      clearcoat: 0.45,
+      clearcoat: 0.35,
       clearcoatRoughness: 0.22,
-      envMapIntensity: 0.35,
-      specularIntensity: 0.45,
-      flatShading: true,
+      envMapIntensity: 0.22,
+      specularIntensity: 0.3,
+      flatShading: false,
     });
     const glass = new THREE.MeshPhysicalMaterial({
       color: 0x0d1826,
@@ -77,32 +77,37 @@ export class CarModel {
     // Lower body: long bonnet, short deck — classic sports coupe silhouette.
     const lowerBody = this.extrudedProfile(
       [
-        [-2.24, 0.24], [-2.28, 0.6], [-2.12, 0.86], [-1.2, 0.92],
-        [0.7, 0.86], [1.8, 0.76], [2.24, 0.56], [2.3, 0.3],
-        [2.12, 0.17], [-2.02, 0.17],
+        [-2.26, 0.22], [-2.3, 0.58], [-2.14, 0.84], [-1.2, 0.9],
+        [0.7, 0.84], [1.82, 0.73], [2.26, 0.53], [2.32, 0.28],
+        [2.14, 0.15], [-2.04, 0.15],
       ],
-      1.84,
+      1.9,
       0.12,
       paint,
     );
     // Glass cabin.
     const cabin = this.extrudedProfile(
       [
-        [-1.28, 0.86], [-0.98, 1.28], [-0.3, 1.37], [0.42, 1.33],
-        [1.08, 0.9], [1.16, 0.84], [-1.16, 0.84],
+        [-1.3, 0.84], [-1.0, 1.24], [-0.3, 1.32], [0.44, 1.28],
+        [1.12, 0.88], [1.18, 0.82], [-1.18, 0.82],
       ],
-      1.44,
+      1.4,
       0.09,
       glass,
     );
-    // Painted roof panel over the glass.
+    // Painted roof panel over the glass (calmer finish: the sloped rear
+    // facet otherwise blows out to a white band from the chase camera).
+    const roofPaint = paint.clone();
+    roofPaint.roughness = 0.62;
+    roofPaint.envMapIntensity = 0.08;
+    roofPaint.clearcoat = 0.15;
     const roof = this.extrudedProfile(
       [
-        [-1.02, 1.3], [-0.3, 1.43], [0.46, 1.39], [0.58, 1.3], [-0.9, 1.25],
+        [-1.04, 1.26], [-0.3, 1.38], [0.48, 1.34], [0.6, 1.26], [-0.92, 1.21],
       ],
-      1.36,
+      1.32,
       0.06,
-      paint,
+      roofPaint,
     );
     this.bodyGroup.add(lowerBody, cabin, roof);
   }
@@ -112,9 +117,9 @@ export class CarModel {
       color: 0x1b1e24, roughness: 0.7, metalness: 0.2, flatShading: true,
     });
     const paint = new THREE.MeshPhysicalMaterial({
-      color: CONFIG.car.paintColour, roughness: 0.44, metalness: 0.1,
-      clearcoat: 0.45, clearcoatRoughness: 0.22, envMapIntensity: 0.35,
-      specularIntensity: 0.45, flatShading: true,
+      color: CONFIG.car.paintColour, roughness: 0.52, metalness: 0.1,
+      clearcoat: 0.35, clearcoatRoughness: 0.22, envMapIntensity: 0.22,
+      specularIntensity: 0.3, flatShading: true,
     });
     const chrome = new THREE.MeshStandardMaterial({
       color: 0xd7dde3, roughness: 0.25, metalness: 0.85,
@@ -139,16 +144,42 @@ export class CarModel {
       return mesh;
     };
 
-    // Bumpers, grille, side skirts
-    addBox([1.8, 0.3, 0.3], [0, 0.36, 2.16], darkTrim);
-    addBox([1.8, 0.32, 0.3], [0, 0.38, -2.18], darkTrim);
+    // Bumpers: painted upper section wrapping the corners, dark lower
+    // valance beneath — shaped, not slabs.
+    addBox([1.86, 0.24, 0.34], [0, 0.46, 2.14], paint);
+    addBox([1.78, 0.2, 0.3], [0, 0.27, 2.18], darkTrim);
+    for (const x of [0.84, -0.84]) {
+      const cornerF = addBox([0.26, 0.24, 0.44], [x, 0.46, 1.98], paint);
+      cornerF.rotation.y = x > 0 ? -0.42 : 0.42;
+      const cornerR = addBox([0.26, 0.26, 0.44], [x, 0.48, -2.0], paint);
+      cornerR.rotation.y = x > 0 ? 0.42 : -0.42;
+    }
+    addBox([1.86, 0.26, 0.34], [0, 0.48, -2.16], paint);
+    addBox([1.78, 0.22, 0.3], [0, 0.28, -2.2], darkTrim);
+    // Front bumper corner intakes + rear reflector strips
+    for (const x of [0.72, -0.72]) {
+      addBox([0.36, 0.14, 0.06], [x, 0.3, 2.32], darkTrim);
+      addBox([0.4, 0.05, 0.04], [x, 0.42, -2.34], taillightMat);
+    }
     addBox([1.05, 0.17, 0.08], [0, 0.58, 2.29], darkTrim);
     addBox([0.08, 0.16, 2.5], [0.9, 0.24, 0], darkTrim);
     addBox([0.08, 0.16, 2.5], [-0.9, 0.24, 0], darkTrim);
 
-    // Lights
-    addBox([0.46, 0.14, 0.07], [0.6, 0.68, 2.26], headlightMat, -0.18);
-    addBox([0.46, 0.14, 0.07], [-0.6, 0.68, 2.26], headlightMat, -0.18);
+    // Lights in dark swept housings
+    for (const x of [0.62, -0.62]) {
+      const housing = addBox([0.56, 0.2, 0.16], [x, 0.66, 2.2], darkTrim, -0.18);
+      housing.rotation.y = x > 0 ? -0.22 : 0.22;
+      const lens = addBox([0.48, 0.13, 0.06], [x, 0.68, 2.28], headlightMat, -0.18);
+      lens.rotation.y = x > 0 ? -0.22 : 0.22;
+      // Twin projector dots inside each lens
+      for (const dx of [-0.12, 0.12]) {
+        const proj = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.045, 0.045, 0.04, 10), chrome);
+        proj.rotation.x = Math.PI / 2 - 0.18;
+        proj.position.set(x + dx, 0.68, 2.32);
+        this.bodyGroup.add(proj);
+      }
+    }
     addBox([1.52, 0.13, 0.07], [0, 0.74, -2.3], taillightMat);
 
     // Rear spoiler on two struts
@@ -196,7 +227,13 @@ export class CarModel {
       addBox([0.02, 0.52, 0.03], [x * 1.24, 0.58, -0.78], darkTrim);
     }
     // Windshield header + rear window frame
-    addBox([1.3, 0.07, 0.1], [0, 1.36, 0.52], paint, 0.5);
+    addBox([1.3, 0.07, 0.1], [0, 1.31, 0.54], paint, 0.5);
+    // Dark tint band across the top of the windshield
+    addBox([1.24, 0.16, 0.03], [0, 1.2, 0.72], glassTrim, 0.62);
+    // Chrome window surround along the beltline
+    for (const x of [0.72, -0.72]) {
+      addBox([0.03, 0.035, 2.05], [x, 0.88, -0.08], chrome);
+    }
     // Front intake mesh + DRL strips inside the headlights
     addBox([1.5, 0.2, 0.06], [0, 0.34, 2.3], glassTrim);
     for (const x of [0.6, -0.6]) {
@@ -247,7 +284,7 @@ export class CarModel {
       color: 0x141519, roughness: 0.96, flatShading: true,
     });
     const rim = new THREE.MeshStandardMaterial({
-      color: 0xc9d1d9, roughness: 0.28, metalness: 0.85, flatShading: true,
+      color: 0x8b939c, roughness: 0.32, metalness: 0.9, flatShading: true,
     });
     const darkMetal = new THREE.MeshStandardMaterial({
       color: 0x3a3f46, roughness: 0.45, metalness: 0.7, flatShading: true,
@@ -270,13 +307,21 @@ export class CarModel {
       const spinGroup = new THREE.Group();
 
       const tyreMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(this.wheelRadius, this.wheelRadius, 0.28, 22),
+        new THREE.CylinderGeometry(this.wheelRadius, this.wheelRadius, 0.31, 26),
         tyre,
       );
       tyreMesh.rotation.z = Math.PI / 2;
       spinGroup.add(tyreMesh);
+      // Tread blocks around the circumference.
+      for (let t = 0; t < 16; t++) {
+        const a = (t / 16) * Math.PI * 2;
+        const block = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.035, 0.11), tyre);
+        block.position.set(0, Math.sin(a) * this.wheelRadius, Math.cos(a) * this.wheelRadius);
+        block.rotation.x = -a;
+        spinGroup.add(block);
+      }
       // Rounded sidewall shoulders.
-      for (const off of [0.13, -0.13]) {
+      for (const off of [0.145, -0.145]) {
         const shoulder = new THREE.Mesh(
           new THREE.TorusGeometry(this.wheelRadius - 0.045, 0.05, 7, 22), tyre);
         shoulder.rotation.y = Math.PI / 2;

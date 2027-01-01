@@ -1,8 +1,9 @@
 import type { HudSnapshot } from '../game/GameState';
 
-/** In-game HUD: speedometer, gear indicator and a small FPS readout. */
+/** In-game HUD: score panel, speedometer, gear and a small FPS readout. */
 export function Hud({ hud }: { hud: HudSnapshot }) {
   const speedRatio = Math.min(hud.speedKmh / 220, 1);
+  const fast = hud.speedKmh >= 150;
   return (
     <div className="hud" aria-hidden="true">
       <div className="hud-top-left">
@@ -11,8 +12,11 @@ export function Hud({ hud }: { hud: HudSnapshot }) {
       </div>
 
       <div className="hud-score">
-        <span className="hud-score-value">{hud.score.toLocaleString()}</span>
-        <span className="hud-score-label">score</span>
+        <span className="hud-score-label">Score</span>
+        {/* key remounts every 100 pts so the pop animation replays */}
+        <span className="hud-score-value" key={Math.floor(hud.score / 100)}>
+          {hud.score.toLocaleString()}
+        </span>
         <span className="hud-distance">
           {hud.distanceM < 1000
             ? `${hud.distanceM} m`
@@ -20,7 +24,7 @@ export function Hud({ hud }: { hud: HudSnapshot }) {
         </span>
       </div>
 
-      <div className="speedometer">
+      <div className={`speedometer${fast ? ' speedometer-fast' : ''}`}>
         <div className="speed-bar">
           <div
             className="speed-bar-fill"
