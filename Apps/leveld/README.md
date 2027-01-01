@@ -255,3 +255,32 @@ store release (developer accounts, app icons/screenshots, privacy policy).
 
 Each phase is built and tested before the next begins, so working features
 never break.
+
+## Build an installable Android APK (EAS Build)
+
+This makes a real LEVELD app you install on your phone — no Expo Go.
+
+1. Create a free Expo account at https://expo.dev/signup (use your own email).
+2. On your PC, in this folder, run:
+   ```
+   npm install -g eas-cli
+   eas login
+   eas build -p android --profile preview
+   ```
+   The first build asks to create the project on your Expo account and to
+   generate an Android keystore — say yes to both (Expo stores it safely).
+3. Wait for the build (usually 10–20 minutes on the free tier). When it
+   finishes, Expo shows a link / QR code. Open it on your Android phone,
+   download the `.apk`, and install it. Android may ask you to allow
+   installing from your browser — allow it for this install.
+4. Open LEVELD from your home screen and log in as usual.
+
+Notes:
+
+- The `preview` profile in `eas.json` builds an installable APK.
+  The `production` profile builds an `.aab` (app bundle) for the Play Store later.
+- App settings starting with `EXPO_PUBLIC_` (your Supabase URL and
+  publishable key) are read from your local `.env` file during the build.
+  Never commit `.env`. If you later build from Expo's servers without this
+  computer, add the same values in Expo dashboard → your project →
+  Environment variables.
