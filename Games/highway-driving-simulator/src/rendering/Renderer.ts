@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../game/config';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /**
  * Owns the WebGL renderer and camera. Quality choices for smooth browser
@@ -23,9 +24,17 @@ export class Renderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
+
+    // Image-based lighting from a tiny procedural room: gives car paint,
+    // glass and guardrail metal real reflections instead of flat grey,
+    // at negligible runtime cost (generated once, no HDR download).
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.18;
+    pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(
       CONFIG.camera.baseFov,

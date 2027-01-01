@@ -3,7 +3,7 @@ import { CONFIG, PALETTE } from '../game/config';
 import { RoadSpline } from './RoadSpline';
 import { SeededRandom, ValueNoise2D } from '../utils/random';
 import { clamp, lerp, smoothstep } from '../utils/math';
-import { flatMaterial, jitterVertices } from '../utils/geometry';
+import { flatMaterial, mergePainted } from '../utils/geometry';
 
 /**
  * Rolling green hills + faceted grey/tan mountains, matching the reference
@@ -80,7 +80,7 @@ export class Terrain {
     const light = new THREE.Color(PALETTE.grassLight);
     const mid = new THREE.Color(PALETTE.grass);
     const dark = new THREE.Color(PALETTE.grassDark);
-    const dry = new THREE.Color(0x8fae52);
+    const dry = new THREE.Color(0x7c9a4c);
     const rock = new THREE.Color(PALETTE.mountainTan);
     const tmp = new THREE.Color();
 
@@ -92,9 +92,9 @@ export class Terrain {
       const slope = 1 - Math.abs(gNormal.getY(i)); // 0 flat, 1 vertical
       const patch = this.colourNoise.fbm(cx, cz, 1 / 90, 2);
 
-      tmp.copy(mid).lerp(light, clamp(patch * 1.2 - 0.1, 0, 1));
-      if (patch > 0.74) tmp.lerp(dry, 0.35);
-      tmp.lerp(dark, smoothstep(26, 2, cy) * 0.35); // valley AO darkening
+      tmp.copy(mid).lerp(light, clamp(patch * 1.05 - 0.18, 0, 1));
+      if (patch > 0.78) tmp.lerp(dry, 0.28);
+      tmp.lerp(dark, smoothstep(26, 2, cy) * 0.42); // valley AO darkening
       tmp.lerp(rock, smoothstep(0.32, 0.62, slope) * 0.85); // steep = rocky
       tmp.lerp(new THREE.Color(PALETTE.mountainPeak), smoothstep(95, 150, cy) * 0.7);
 
@@ -104,7 +104,7 @@ export class Terrain {
         0,
         1,
       );
-      const ao = lerp(0.86, 1.02, sunFacing);
+      const ao = lerp(0.8, 1.0, sunFacing);
       for (let v = 0; v < 3; v++) {
         colours[(i + v) * 3] = tmp.r * ao;
         colours[(i + v) * 3 + 1] = tmp.g * ao;
@@ -120,29 +120,22 @@ export class Terrain {
   }
 
   /**
-   * Big faceted mountains flanking the highway (reference image 2):
-   * one jittered cone geometry, instanced with grey/tan tint variation and
-   * pale peaks baked into the vertex colours.
+   * Big faceted mountains flanking the highway (reference image 2).
+   * Three geometry variants (single peak, twin peak, broad ridge) are
+   * instanced with muted grey/tan tints; a second, paler blue-grey range
+   * sits far behind them for atmospheric perspective. Colour is painted
+   * per facet from height + slope: green foothills, rocky steep faces,
+   * pale caps only near the summits.
    */
-  private buildMountains(): THREE.InstancedMesh {
+  private buildMountains(): THREE.Group {
     const rng = new SeededRandom(777);
-    const cone = new THREE.ConeGeometry(1, 1, 7, 4);
-    cone.translate(0, 0.5, 0);
-    jitterVertices(cone, 0.14, rng, 0.02);
-
-    const geometry = cone.index ? cone.toNonIndexed() : cone;
-    geometry.computeVertexNormals();
-    paintMountainColours(geometry);
-
+    const group = new THREE.Group();
     const material = flatMaterial({ roughness: 1 });
+
+    const variants = [0, 1, 2].map((v) => makeMountainGeometry(v, rng));
     const count = CONFIG.world.mountainCount;
-    const mesh = new THREE.InstancedMesh(geometry, material, count);
-    const matrix = new THREE.Matrix4();
-    const quaternion = new THREE.Quaternion();
-    const euler = new THREE.Euler();
-    const scale = new THREE.Vector3();
-    const position = new THREE.Vector3();
-    const tint = new THREE.Color();
+    const perVariant = variants.map((_, v) =>
+      Math.floor(count / 3) + (v < count % 3 ? 1 : 0));
 
     const out = {
       position: new THREE.Vector3(),
@@ -150,66 +143,143 @@ export class Terrain {
       left: new THREE.Vector3(),
       yaw: 0,
     };
-    for (let i = 0; i < count; i++) {
-      // Flank the highway: place each mountain a safe distance from the
-      // road spline so bases never overlap the asphalt or loom over it.
-      const distance = (i / count) * this.spline.length + rng.range(-40, 40);
-      const side = i % 2 === 0 ? 1 : -1;
-      const offset = side * rng.range(250, 410);
-      this.spline.sampleAt(distance, offset, out);
-      position.copy(out.position);
-      // Sink the base well below the local terrain so the cone never
-      // floats: sample the ground under the base edge, not just centre.
-      const baseRadius0 = rng.range(95, 175);
-      let groundY = this.heightAt(position.x, position.z);
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        groundY = Math.min(
-          groundY,
-          this.heightAt(
-            position.x + Math.cos(a) * baseRadius0 * 0.8,
-            position.z + Math.sin(a) * baseRadius0 * 0.8,
-          ),
-        );
+    const matrix = new THREE.Matrix4();
+    const quaternion = new THREE.Quaternion();
+    const euler = new THREE.Euler();
+    const scale = new THREE.Vector3();
+    const position = new THREE.Vector3();
+    const tint = new THREE.Color();
+
+    let placed = 0;
+    variants.forEach((geometry, v) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, perVariant[v]);
+      for (let i = 0; i < perVariant[v]; i++, placed++) {
+        // Flank the highway at a safe distance so bases never loom over it.
+        const distance = (placed / count) * this.spline.length + rng.range(-40, 40);
+        const side = placed % 2 === 0 ? 1 : -1;
+        const offset = side * rng.range(255, 420);
+        this.spline.sampleAt(distance, offset, out);
+        position.copy(out.position);
+        const baseRadius = rng.range(95, 175);
+        // Sink the base below the lowest ground under its edge: no floating.
+        let groundY = this.heightAt(position.x, position.z);
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          groundY = Math.min(groundY, this.heightAt(
+            position.x + Math.cos(a) * baseRadius * 0.85,
+            position.z + Math.sin(a) * baseRadius * 0.85,
+          ));
+        }
+        position.y = groundY - rng.range(30, 50);
+        const height = baseRadius * rng.range(1.2, 1.75);
+        scale.set(baseRadius * rng.range(0.9, 1.3), height, baseRadius * rng.range(0.8, 1.1));
+        euler.set(0, rng.range(0, Math.PI * 2), 0);
+        quaternion.setFromEuler(euler);
+        matrix.compose(position, quaternion, scale);
+        mesh.setMatrixAt(i, matrix);
+        // Muted tint variation — near-white tints washed the old cones out.
+        tint.setHSL(rng.range(0.05, 0.1), rng.range(0.04, 0.14), rng.range(0.76, 0.92));
+        mesh.setColorAt(i, tint);
       }
-      position.y = groundY - rng.range(26, 44);
-      const baseRadius = baseRadius0;
-      const height = baseRadius * rng.range(1.15, 1.7);
-      scale.set(baseRadius * rng.range(0.85, 1.25), height, baseRadius * rng.range(0.75, 1.05));
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.name = `mountains-${v}`;
+      group.add(mesh);
+    });
+
+    // Distant range: big, pale, blue-grey silhouettes on the horizon.
+    const farCount = 26;
+    const far = new THREE.InstancedMesh(variants[2], material, farCount);
+    for (let i = 0; i < farCount; i++) {
+      const angle = (i / farCount) * Math.PI * 2 + rng.range(-0.08, 0.08);
+      const radius = rng.range(780, 1020);
+      position.set(Math.cos(angle) * radius, -60, Math.sin(angle) * radius);
+      const baseRadius = rng.range(220, 340);
+      scale.set(baseRadius, baseRadius * rng.range(1.0, 1.45), baseRadius * 0.9);
       euler.set(0, rng.range(0, Math.PI * 2), 0);
       quaternion.setFromEuler(euler);
       matrix.compose(position, quaternion, scale);
-      mesh.setMatrixAt(i, matrix);
-      tint.setHSL(0.08, rng.range(0.03, 0.12), rng.range(0.82, 0.97));
-      mesh.setColorAt(i, tint);
+      far.setMatrixAt(i, matrix);
+      tint.setHSL(0.58, rng.range(0.16, 0.26), rng.range(0.5, 0.64));
+      far.setColorAt(i, tint);
     }
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    mesh.name = 'mountains';
-    return mesh;
+    far.instanceMatrix.needsUpdate = true;
+    if (far.instanceColor) far.instanceColor.needsUpdate = true;
+    far.name = 'mountains-distant';
+    group.add(far);
+    return group;
   }
 }
 
-function paintMountainColours(geometry: THREE.BufferGeometry): void {
-  const pos = geometry.attributes.position;
+/** One mountain variant: jittered cone(s) with ridged silhouette. */
+function makeMountainGeometry(variant: number, rng: SeededRandom): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const addPeak = (x: number, z: number, radius: number, height: number, segs: number) => {
+    const cone = new THREE.ConeGeometry(radius, height, segs, 5);
+    cone.translate(0, height / 2, 0);
+    // Stronger jitter low down (foothill crags), gentler at the summit.
+    const pos = cone.attributes.position;
+    const seen = new Map<string, [number, number, number]>();
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+      const key = `${px.toFixed(3)},${py.toFixed(3)},${pz.toFixed(3)}`;
+      let off = seen.get(key);
+      if (!off) {
+        const t = py / height;
+        const amt = 0.16 * (1 - t * 0.55);
+        off = [rng.range(-amt, amt), rng.range(-amt, amt) * 0.5, rng.range(-amt, amt)];
+        seen.set(key, off);
+      }
+      pos.setXYZ(i, px + off[0], py + off[1], pz + off[2]);
+    }
+    cone.translate(x, 0, z);
+    parts.push(cone);
+  };
+  if (variant === 0) {
+    addPeak(0, 0, 1, 1, 9);
+  } else if (variant === 1) {
+    addPeak(-0.32, 0.1, 0.78, 1, 8);
+    addPeak(0.42, -0.15, 0.62, 0.72, 8);
+  } else {
+    addPeak(0, 0, 1.05, 0.88, 10);
+    addPeak(0.55, 0.3, 0.55, 0.55, 7);
+    addPeak(-0.6, -0.25, 0.5, 0.48, 7);
+  }
+  const merged = mergePainted(parts.map((g) => paintMountainColours(g)));
+  return merged;
+}
+
+/** Paint one peak by height + slope before merging (unit-height space). */
+function paintMountainColours(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry;
+  g.computeVertexNormals();
+  const pos = g.attributes.position;
+  const normal = g.attributes.normal;
   const colours = new Float32Array(pos.count * 3);
   const base = new THREE.Color(PALETTE.mountainGrey);
   const tan = new THREE.Color(PALETTE.mountainTan);
   const peak = new THREE.Color(PALETTE.mountainPeak);
+  const forest = new THREE.Color(0x3d6b3a);
   const tmp = new THREE.Color();
   const facetNoise = new ValueNoise2D(31337);
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i);
-    const n = facetNoise.sample(pos.getX(i) * 3 + 10, pos.getZ(i) * 3 + 10, 1);
-    tmp.copy(base).lerp(tan, n * 0.8);
-    // Green foothills where the mountain meets the meadows.
-    tmp.lerp(new THREE.Color(0x4c7a44), smoothstep(0.3, 0.05, y) * 0.75);
-    tmp.lerp(peak, smoothstep(0.62, 0.92, y));
-    colours[i * 3] = tmp.r;
-    colours[i * 3 + 1] = tmp.g;
-    colours[i * 3 + 2] = tmp.b;
+  for (let i = 0; i < pos.count; i += 3) {
+    const cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+    const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+    const slope = 1 - Math.abs(normal.getY(i));
+    const n = facetNoise.sample(cx * 2.4 + 10, cz * 2.4 + 10, 1);
+    tmp.copy(base).lerp(tan, n * 0.75);
+    // Darker crags on steep faces, greener gentle foothills.
+    tmp.multiplyScalar(lerp(1.04, 0.84, smoothstep(0.25, 0.75, slope)));
+    tmp.lerp(forest, smoothstep(0.34, 0.06, cy) * (1 - smoothstep(0.4, 0.7, slope)) * 0.8);
+    // Pale cap only high up and not on the steepest faces.
+    tmp.lerp(peak, smoothstep(0.74, 0.96, cy) * (1 - smoothstep(0.55, 0.85, slope) * 0.6));
+    for (let v = 0; v < 3; v++) {
+      colours[(i + v) * 3] = tmp.r;
+      colours[(i + v) * 3 + 1] = tmp.g;
+      colours[(i + v) * 3 + 2] = tmp.b;
+    }
   }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  return g;
 }

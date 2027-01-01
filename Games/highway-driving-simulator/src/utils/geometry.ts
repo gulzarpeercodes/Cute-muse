@@ -68,7 +68,7 @@ export function buildRibbon(
       positions[i * 3 + 1] = position.y + lift;
       positions[i * 3 + 2] = position.z + left.z * offsets[c];
       uvs[i * 2] = c / (cols - 1);
-      uvs[i * 2 + 1] = r * 0.5;
+      uvs[i * 2 + 1] = r * 0.12; // ~18 m texture repeat along the road
     }
   }
 

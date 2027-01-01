@@ -55,16 +55,22 @@ export class CarModel {
   }
 
   private buildBody(): void {
-    const paint = new THREE.MeshStandardMaterial({
+    const paint = new THREE.MeshPhysicalMaterial({
       color: CONFIG.car.paintColour,
-      roughness: 0.32,
-      metalness: 0.25,
+      roughness: 0.44,
+      metalness: 0.1,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 0.35,
+      specularIntensity: 0.45,
       flatShading: true,
     });
-    const glass = new THREE.MeshStandardMaterial({
-      color: 0x101a26,
-      roughness: 0.12,
-      metalness: 0.6,
+    const glass = new THREE.MeshPhysicalMaterial({
+      color: 0x0d1826,
+      roughness: 0.06,
+      metalness: 0.1,
+      clearcoat: 1,
+      clearcoatRoughness: 0.06,
       flatShading: true,
     });
 
@@ -76,7 +82,7 @@ export class CarModel {
         [2.12, 0.17], [-2.02, 0.17],
       ],
       1.84,
-      0.09,
+      0.12,
       paint,
     );
     // Glass cabin.
@@ -85,8 +91,8 @@ export class CarModel {
         [-1.28, 0.86], [-0.98, 1.28], [-0.3, 1.37], [0.42, 1.33],
         [1.08, 0.9], [1.16, 0.84], [-1.16, 0.84],
       ],
-      1.5,
-      0.08,
+      1.44,
+      0.09,
       glass,
     );
     // Painted roof panel over the glass.
@@ -94,8 +100,8 @@ export class CarModel {
       [
         [-1.02, 1.3], [-0.3, 1.43], [0.46, 1.39], [0.58, 1.3], [-0.9, 1.25],
       ],
-      1.56,
-      0.05,
+      1.36,
+      0.06,
       paint,
     );
     this.bodyGroup.add(lowerBody, cabin, roof);
@@ -105,8 +111,10 @@ export class CarModel {
     const darkTrim = new THREE.MeshStandardMaterial({
       color: 0x1b1e24, roughness: 0.7, metalness: 0.2, flatShading: true,
     });
-    const paint = new THREE.MeshStandardMaterial({
-      color: CONFIG.car.paintColour, roughness: 0.32, metalness: 0.25, flatShading: true,
+    const paint = new THREE.MeshPhysicalMaterial({
+      color: CONFIG.car.paintColour, roughness: 0.44, metalness: 0.1,
+      clearcoat: 0.45, clearcoatRoughness: 0.22, envMapIntensity: 0.35,
+      specularIntensity: 0.45, flatShading: true,
     });
     const chrome = new THREE.MeshStandardMaterial({
       color: 0xd7dde3, roughness: 0.25, metalness: 0.85,
@@ -174,6 +182,54 @@ export class CarModel {
       this.bodyGroup.add(exhaust);
     }
 
+    // --- Milestone 01.5 detail pass ---
+    const glassTrim = new THREE.MeshStandardMaterial({
+      color: 0x0d1826, roughness: 0.15, metalness: 0.3, flatShading: true,
+    });
+    // A/B/C pillars + window divider so the glasshouse reads as windows.
+    for (const x of [0.74, -0.74]) {
+      addBox([0.05, 0.52, 0.09], [x, 1.1, 0.86], paint, 0.62);   // A-pillar
+      addBox([0.05, 0.46, 0.08], [x, 1.12, -0.28], glassTrim);  // B-pillar
+      addBox([0.05, 0.5, 0.12], [x, 1.08, -1.02], paint, -0.55); // C-pillar
+      // Door shut-line + lower character crease
+      addBox([0.02, 0.52, 0.03], [x * 1.24, 0.58, 0.62], darkTrim);
+      addBox([0.02, 0.52, 0.03], [x * 1.24, 0.58, -0.78], darkTrim);
+    }
+    // Windshield header + rear window frame
+    addBox([1.3, 0.07, 0.1], [0, 1.36, 0.52], paint, 0.5);
+    // Front intake mesh + DRL strips inside the headlights
+    addBox([1.5, 0.2, 0.06], [0, 0.34, 2.3], glassTrim);
+    for (const x of [0.6, -0.6]) {
+      addBox([0.42, 0.045, 0.03], [x, 0.72, 2.31], headlightMat, -0.18);
+      addBox([0.3, 0.09, 0.03], [x, 0.62, 2.31], glassTrim, -0.18);
+    }
+    // Segmented taillights over a dark rear panel + number plates
+    addBox([1.66, 0.24, 0.05], [0, 0.72, -2.29], glassTrim);
+    for (const x of [-0.58, 0, 0.58]) {
+      addBox([0.48, 0.11, 0.04], [x, 0.74, -2.32], taillightMat);
+    }
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0xf2f2ea, roughness: 0.5 });
+    addBox([0.52, 0.14, 0.03], [0, 0.44, -2.34], plateMat);
+    addBox([0.52, 0.14, 0.03], [0, 0.42, 2.34], plateMat);
+    // Mirror glass + stalks
+    for (const x of [1.0, -1.0]) {
+      addBox([0.14, 0.04, 0.05], [x * 0.9, 0.98, 0.72], darkTrim);
+      addBox([0.03, 0.09, 0.07], [x, 1.02, 0.68], glassTrim);
+    }
+    // Wheel-arch trim rings
+    const archTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x14161a, roughness: 0.8, flatShading: true,
+    });
+    for (const x of [0.94, -0.94]) {
+      for (const z of [1.42, -1.42]) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.46, 0.045, 6, 14, Math.PI), archTrimMat);
+        ring.position.set(x, 0.38, z);
+        ring.rotation.y = Math.PI / 2;
+        this.bodyGroup.add(ring);
+      }
+    }
+
     // Dark wheel-arch discs behind the wheels
     const archMaterial = new THREE.MeshBasicMaterial({ color: 0x0d0f12 });
     for (const x of [0.93, -0.93]) {
@@ -188,13 +244,16 @@ export class CarModel {
 
   private buildWheels(): void {
     const tyre = new THREE.MeshStandardMaterial({
-      color: 0x17181c, roughness: 0.95, flatShading: true,
+      color: 0x141519, roughness: 0.96, flatShading: true,
     });
     const rim = new THREE.MeshStandardMaterial({
-      color: 0xd7dde3, roughness: 0.3, metalness: 0.8, flatShading: true,
+      color: 0xc9d1d9, roughness: 0.28, metalness: 0.85, flatShading: true,
     });
-    const spoke = new THREE.MeshStandardMaterial({
-      color: 0x8f979f, roughness: 0.35, metalness: 0.8, flatShading: true,
+    const darkMetal = new THREE.MeshStandardMaterial({
+      color: 0x3a3f46, roughness: 0.45, metalness: 0.7, flatShading: true,
+    });
+    const caliper = new THREE.MeshStandardMaterial({
+      color: 0xc1271f, roughness: 0.5, flatShading: true,
     });
 
     const positions: [number, number, boolean][] = [
@@ -205,26 +264,55 @@ export class CarModel {
     ];
 
     for (const [x, z, isFront] of positions) {
+      const side = Math.sign(x);
       const steerGroup = new THREE.Group();
       steerGroup.position.set(x, this.wheelRadius, z);
       const spinGroup = new THREE.Group();
 
       const tyreMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(this.wheelRadius, this.wheelRadius, 0.27, 18),
+        new THREE.CylinderGeometry(this.wheelRadius, this.wheelRadius, 0.28, 22),
         tyre,
       );
       tyreMesh.rotation.z = Math.PI / 2;
-      const rimMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.21, 0.21, 0.29, 12),
-        rim,
-      );
-      rimMesh.rotation.z = Math.PI / 2;
-      spinGroup.add(tyreMesh, rimMesh);
-      for (let i = 0; i < 3; i++) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.09), spoke);
-        bar.rotation.x = (i * Math.PI) / 3;
-        spinGroup.add(bar);
+      spinGroup.add(tyreMesh);
+      // Rounded sidewall shoulders.
+      for (const off of [0.13, -0.13]) {
+        const shoulder = new THREE.Mesh(
+          new THREE.TorusGeometry(this.wheelRadius - 0.045, 0.05, 7, 22), tyre);
+        shoulder.rotation.y = Math.PI / 2;
+        shoulder.position.x = off;
+        spinGroup.add(shoulder);
       }
+      // Brake disc + caliper behind the spokes.
+      const disc = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.17, 0.17, 0.05, 18), darkMetal);
+      disc.rotation.z = Math.PI / 2;
+      disc.position.x = side * 0.06;
+      spinGroup.add(disc);
+      const cal = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.1), caliper);
+      cal.position.set(side * 0.1, 0.05, -0.13);
+      spinGroup.add(cal);
+      // Rim lip + five split spokes + hub, on the outer face.
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.032, 7, 22), rim);
+      lip.rotation.y = Math.PI / 2;
+      lip.position.x = side * 0.14;
+      spinGroup.add(lip);
+      for (let i = 0; i < 5; i++) {
+        const spokeGroup = new THREE.Group();
+        spokeGroup.rotation.x = (i * Math.PI * 2) / 5;
+        for (const split of [-0.055, 0.055]) {
+          const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.21, 0.045), rim);
+          spoke.position.set(side * 0.135, 0.115, split);
+          spoke.rotation.x = split * 2.2;
+          spokeGroup.add(spoke);
+        }
+        spinGroup.add(spokeGroup);
+      }
+      const hub = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.065, 0.065, 0.06, 12), darkMetal);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.x = side * 0.14;
+      spinGroup.add(hub);
 
       steerGroup.add(spinGroup);
       this.bodyGroup.add(steerGroup);
@@ -240,7 +328,7 @@ export class CarModel {
     canvas.height = 128;
     const ctx = canvas.getContext('2d')!;
     const gradient = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
-    gradient.addColorStop(0, 'rgba(10,20,10,0.5)');
+    gradient.addColorStop(0, 'rgba(8,14,8,0.46)');
     gradient.addColorStop(0.7, 'rgba(10,20,10,0.28)');
     gradient.addColorStop(1, 'rgba(10,20,10,0)');
     ctx.fillStyle = gradient;

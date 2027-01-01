@@ -39,6 +39,19 @@ Rapier.js (physics) · React (menus/HUD)
 **Not in this milestone** (planned later): traffic, multiplayer, leaderboards,
 car customisation, cockpit interior, touch controls.
 
+## Milestone 01.5 — visual polish
+
+Environment and vehicle presentation pass (physics, boundary, scoring and
+game over unchanged): three mountain variants plus a distant blue-grey
+range for atmospheric depth, three pine variants with clustered forest
+distribution, bushes and boulders, natural (non-lime) grass palette,
+balanced sunlight/hemisphere/exposure, texel-snapped soft shadows,
+image-based lighting for paint/glass/metal, richer asphalt with tyre-wear
+bands, two-tone shoulders, W-beam guardrails, reflective-feel markings,
+two cloud variants with shaded undersides, and a detailed coupe (clearcoat
+paint, glasshouse pillars, segmented lights, split-spoke wheels with brake
+discs/calipers).
+
 ## How to run it
 
 You need [Node.js](https://nodejs.org) installed (the LTS version). Then, in

@@ -43,7 +43,7 @@ export const CONFIG = {
     /** Steering lock (radians) at a standstill / at top speed. */
     steerLockLowSpeed: 0.55,
     steerLockHighSpeed: 0.105,
-    paintColour: 0xc1271f,
+    paintColour: 0xa81e18,
   },
 
   camera: {
@@ -57,9 +57,9 @@ export const CONFIG = {
     maxPixelRatio: 2,
     shadowMapSize: 2048,
     /** Half-extent (m) of the shadow camera box that follows the car. */
-    shadowExtent: 70,
-    fogNear: 260,
-    fogFar: 1150,
+    shadowExtent: 58,
+    fogNear: 240,
+    fogFar: 1350,
   },
 
   world: {
@@ -70,32 +70,32 @@ export const CONFIG = {
     rockCount: 260,
     grassTuftCount: 700,
     mountainCount: 56,
-    cloudCount: 42,
+    cloudCount: 56,
   },
 } as const;
 
 /** Flat-shaded palette from Muhammad's reference images, toned down so the
  * grass reads natural (not neon) and the dark asphalt stays distinct. */
 export const PALETTE = {
-  skyZenith: 0x2a7fd4,
-  skyHorizon: 0xcfe9f7,
-  fog: 0xc4e2f2,
-  sun: 0xfff2d8,
-  grassLight: 0x69b84a,
-  grass: 0x4c9a3f,
-  grassDark: 0x2f6e35,
-  pineDark: 0x1e5c34,
-  pine: 0x2a7a44,
-  pineLight: 0x3f9955,
-  tealTree: 0x2b8a72,
-  trunk: 0x7a4a2b,
-  mountainGrey: 0x7e858e,
-  mountainTan: 0xa08a6e,
-  mountainPeak: 0xeef2f5,
-  rock: 0x9aa0a6,
-  asphalt: 0x33373d,
-  lineWhite: 0xf7f3e3,
-  lineYellow: 0xffc21c,
-  guardrail: 0xcdd3d9,
-  guardrailPost: 0x8a9097,
+  skyZenith: 0x1e6dc2,
+  skyHorizon: 0xd8edf8,
+  fog: 0xc7e0ee,
+  sun: 0xfff0d4,
+  grassLight: 0x548f42,
+  grass: 0x3f7a36,
+  grassDark: 0x2b5a30,
+  pineDark: 0x1a4f2e,
+  pine: 0x256b3c,
+  pineLight: 0x357f47,
+  tealTree: 0x267a63,
+  trunk: 0x6e4226,
+  mountainGrey: 0x6b727c,
+  mountainTan: 0x8a7558,
+  mountainPeak: 0xdde5eb,
+  rock: 0x878e96,
+  asphalt: 0x2f3339,
+  lineWhite: 0xf8f4e6,
+  lineYellow: 0xf5b81a,
+  guardrail: 0xd4dae0,
+  guardrailPost: 0x767d85,
 } as const;

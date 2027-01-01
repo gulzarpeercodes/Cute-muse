@@ -25,15 +25,26 @@ export class Highway {
 
   // ------------------------------------------------------------------ meshes
 
-  private buildShoulder(): THREE.Mesh {
-    // Wide gravel/grass apron under the asphalt hides the terrain seam.
-    const half = CONFIG.road.width / 2 + 2.6;
-    const geometry = buildRibbon(this.spline.samples, [-half, half], -0.07);
-    paintGeometry(geometry, 0x8a8578);
-    const mesh = new THREE.Mesh(geometry, flatMaterial({ roughness: 1 }));
-    mesh.receiveShadow = true;
-    mesh.name = 'shoulder';
-    return mesh;
+  private buildShoulder(): THREE.Group {
+    // Two-tone shoulder: a dark paved strip beside the asphalt, then a
+    // narrow muted gravel edge hiding the terrain seam. (The old single
+    // wide beige apron read as a pale band wider than a lane.)
+    const group = new THREE.Group();
+    const half = CONFIG.road.width / 2;
+    const paved = buildRibbon(this.spline.samples, [-(half + 1.15), half + 1.15], -0.035);
+    const pavedMesh = new THREE.Mesh(paved, new THREE.MeshStandardMaterial({
+      color: 0x9aa0a6, map: makeAsphaltTexture(), roughness: 0.98,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    }));
+    pavedMesh.receiveShadow = true;
+    pavedMesh.name = 'shoulder-paved';
+    const gravel = buildRibbon(this.spline.samples, [-(half + 2.5), half + 2.5], -0.09);
+    paintGeometry(gravel, 0x6f6a5c);
+    const gravelMesh = new THREE.Mesh(gravel, flatMaterial({ roughness: 1 }));
+    gravelMesh.receiveShadow = true;
+    gravelMesh.name = 'shoulder-gravel';
+    group.add(gravelMesh, pavedMesh);
+    return group;
   }
 
   private buildAsphalt(): THREE.Mesh {
@@ -48,9 +59,9 @@ export class Highway {
       // Explicit dark-grey asphalt: no vertex colours on this mesh, so the
       // road can never inherit the terrain's green. The texture only adds
       // aggregate speckle on top of this base tone.
-      color: 0xe2e6ea,
+      color: 0xf4f6f8,
       map: makeAsphaltTexture(),
-      roughness: 0.97,
+      roughness: 0.94,
       metalness: 0,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -65,24 +76,26 @@ export class Highway {
   private buildMarkings(): THREE.Group {
     const group = new THREE.Group();
     const half = CONFIG.road.width / 2;
-    const markingMaterial = flatMaterial({
-      roughness: 0.7,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-    });
-
     const strips: { offsets: [number, number]; colour: number }[] = [
-      // White edge lines
-      { offsets: [half - 0.42, half - 0.22], colour: PALETTE.lineWhite },
-      { offsets: [-(half - 0.22), -(half - 0.42)], colour: PALETTE.lineWhite },
-      // Double yellow centre line (reference image 2)
-      { offsets: [0.1, 0.28], colour: PALETTE.lineYellow },
-      { offsets: [-0.28, -0.1], colour: PALETTE.lineYellow },
+      { offsets: [half - 0.44, half - 0.2], colour: PALETTE.lineWhite },
+      { offsets: [-(half - 0.2), -(half - 0.44)], colour: PALETTE.lineWhite },
+      { offsets: [0.1, 0.3], colour: PALETTE.lineYellow },
+      { offsets: [-0.3, -0.1], colour: PALETTE.lineYellow },
     ];
     for (const strip of strips) {
-      const geometry = buildRibbon(this.spline.samples, strip.offsets, 0.045);
+      const geometry = buildRibbon(this.spline.samples, strip.offsets, 0.05);
       paintGeometry(geometry, strip.colour);
-      const mesh = new THREE.Mesh(geometry, markingMaterial);
+      // Slight emissive = retroreflective road paint: markings stay crisp
+      // in shadow without glowing.
+      const material = flatMaterial({
+        roughness: 0.55,
+        emissive: strip.colour,
+        emissiveIntensity: 0.14,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
       mesh.receiveShadow = true;
       group.add(mesh);
     }
@@ -96,7 +109,7 @@ export class Highway {
     const perSide = Math.floor(this.spline.length / spacing);
     const mesh = new THREE.InstancedMesh(
       dashGeometry,
-      flatMaterial({ roughness: 0.7 }),
+      flatMaterial({ roughness: 0.55, emissive: PALETTE.lineWhite, emissiveIntensity: 0.14 }),
       perSide * 2,
     );
     const out = {
@@ -113,7 +126,7 @@ export class Highway {
     for (const side of [1, -1]) {
       for (let i = 0; i < perSide; i++) {
         this.spline.sampleAt(i * spacing, side * CONFIG.road.laneDashOffset, out);
-        out.position.y += 0.045;
+        out.position.y += 0.055;
         quaternion.setFromAxisAngle(up, out.yaw);
         matrix.compose(out.position, quaternion, scale);
         mesh.setMatrixAt(index++, matrix);
@@ -129,20 +142,24 @@ export class Highway {
     const group = new THREE.Group();
     const offset = CONFIG.road.guardrailOffset;
     const railMaterial = flatMaterial({
-      roughness: 0.42,
-      metalness: 0.45,
+      roughness: 0.34,
+      metalness: 0.72,
       side: THREE.DoubleSide,
     });
 
     for (const side of [1, -1]) {
-      // Two horizontal steel bands following the curve.
-      for (const [low, high] of [
-        [0.32, 0.52],
-        [0.58, 0.78],
-      ] as const) {
+      // W-beam profile: three slanted steel bands, the middle rib sitting
+      // proud (toward traffic) so sunlight catches a bright centre line.
+      const bands: [number, number, number, number][] = [
+        // lowY, highY, lowInset, highInset (inset = toward road centre)
+        [0.3, 0.46, 0.0, 0.07],
+        [0.46, 0.62, 0.07, 0.07],
+        [0.62, 0.8, 0.07, 0.0],
+      ];
+      for (const [low, high, lowInset, highInset] of bands) {
         const geometry = buildRibbon(
           this.spline.samples,
-          [side * offset, side * offset],
+          [side * (offset - lowInset), side * (offset - highInset)],
           (col) => (col === 0 ? low : high),
         );
         paintGeometry(geometry, PALETTE.guardrail);
@@ -167,7 +184,7 @@ export class Highway {
     paintGeometry(reflectorGeometry, 0xffffff);
     const reflectors = new THREE.InstancedMesh(
       reflectorGeometry,
-      flatMaterial({ roughness: 0.3, emissive: 0x222222 }),
+      flatMaterial({ roughness: 0.3, emissive: 0x555555, emissiveIntensity: 0.7 }),
       postsPerSide * 2,
     );
 
@@ -329,33 +346,61 @@ export class Highway {
 // ------------------------------------------------------------------- textures
 
 function makeAsphaltTexture(): THREE.CanvasTexture {
-  const size = 256;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#3a3f46';
+  ctx.fillStyle = '#3b4149';
   ctx.fillRect(0, 0, size, size);
-  // Speckled aggregate so the surface doesn't look like flat plastic.
-  for (let i = 0; i < 5200; i++) {
-    const shade = 40 + Math.random() * 38;
-    ctx.fillStyle = `rgb(${shade},${shade + 3},${shade + 8})`;
-    ctx.fillRect(Math.random() * size, Math.random() * size, 1.6, 1.6);
+  // Large soft tonal patches so long straights don't look uniform.
+  for (let i = 0; i < 46; i++) {
+    const x = Math.random() * size, y = Math.random() * size;
+    const r = 40 + Math.random() * 130;
+    const dark = Math.random() < 0.55;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, dark ? 'rgba(16,18,22,0.20)' : 'rgba(120,128,138,0.13)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  // Faint darker tyre-polish bands where wheels run.
-  for (const x of [0.2, 0.34, 0.66, 0.8]) {
-    const gradient = ctx.createLinearGradient(size * (x - 0.05), 0, size * (x + 0.05), 0);
-    gradient.addColorStop(0, 'rgba(0,0,0,0)');
-    gradient.addColorStop(0.5, 'rgba(0,0,0,0.16)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(size * (x - 0.05), 0, size * 0.1, size);
+  // Speckled aggregate.
+  for (let i = 0; i < 15000; i++) {
+    const shade = 38 + Math.random() * 46;
+    ctx.fillStyle = `rgb(${shade},${shade + 3},${shade + 8})`;
+    ctx.fillRect(Math.random() * size, Math.random() * size, 1.7, 1.7);
+  }
+  // Faint sealed cracks.
+  ctx.strokeStyle = 'rgba(14,15,18,0.35)';
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 7; i++) {
+    let x = Math.random() * size, y = Math.random() * size;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let k = 0; k < 6; k++) {
+      x += (Math.random() - 0.5) * 70;
+      y += Math.random() * 46;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  // Tyre-polish darkening where wheels run (lane centres at u .125/.375/.625/.875).
+  for (const centre of [0.125, 0.375, 0.625, 0.875]) {
+    for (const wheel of [-0.065, 0.065]) {
+      const x = centre + wheel;
+      const gradient = ctx.createLinearGradient(size * (x - 0.032), 0, size * (x + 0.032), 0);
+      gradient.addColorStop(0, 'rgba(0,0,0,0)');
+      gradient.addColorStop(0.5, 'rgba(0,0,0,0.20)');
+      gradient.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(size * (x - 0.032), 0, size * 0.064, size);
+    }
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 16;
   return texture;
 }
 
