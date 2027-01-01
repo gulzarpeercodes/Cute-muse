@@ -1,0 +1,198 @@
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useAuth } from '../../src/providers/AuthProvider';
+import {
+  completeGoal, deleteGoal, getGoal, logProgress, setGoalStatus,
+} from '../../src/services/goals';
+import { daysLeft, goalPercent } from '../../src/components/GoalCard';
+import {
+  Button, EmptyState, ErrorText, ProgressBar, Screen, Subtitle, TextField, Title,
+} from '../../src/components/ui';
+import { radius, spacing, useColors } from '../../src/theme';
+import type { Goal } from '../../src/types';
+
+export default function GoalDetail() {
+  const c = useColors();
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { profile, refreshProfile } = useAuth();
+  const [goal, setGoal] = useState<Goal | null>(null);
+  const [customAmount, setCustomAmount] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [celebration, setCelebration] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      setGoal(await getGoal(id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load this goal.');
+    } finally { setLoading(false); }
+  }, [id]);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true); setError(null);
+    try { await action(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); }
+    finally { setBusy(false); }
+  }
+
+  if (loading) {
+    return <Screen><ActivityIndicator color={c.text} /></Screen>;
+  }
+  if (!goal) {
+    return (
+      <Screen>
+        <EmptyState title="Goal not found" body="It may have been deleted." />
+        <Button label="Back to goals" onPress={() => router.replace('/(tabs)/goals')} />
+      </Screen>
+    );
+  }
+
+  const percent = goalPercent(goal);
+  const left = daysLeft(goal);
+  const isActive = goal.status === 'active';
+
+  return (
+    <Screen>
+      <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1.2 }}>
+        {goal.category.toUpperCase()} · {goal.duration_type.toUpperCase()} · {goal.difficulty.toUpperCase()}
+      </Text>
+      <Title>{goal.title}</Title>
+      {goal.description ? <Subtitle>{goal.description}</Subtitle> : null}
+
+      <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+        <ProgressBar percent={percent} />
+        <Text style={{ color: c.text, fontWeight: '700' }}>
+          {goal.current_progress} / {goal.target_value} {goal.unit} · {percent}%
+        </Text>
+        <Text style={{ color: left < 0 && isActive ? c.danger : c.muted }}>
+          {goal.status === 'completed'
+            ? 'Completed. Reward unlocked.'
+            : goal.status === 'paused'
+              ? 'Paused'
+              : left < 0 ? `${-left} days overdue (deadline ${goal.deadline})`
+              : left === 0 ? 'Due today'
+              : `${left} days left (deadline ${goal.deadline})`}
+        </Text>
+        <Text style={{ color: c.muted }}>XP reward: {goal.xp_reward} XP</Text>
+        {goal.personal_reward
+          ? <Text style={{ color: c.muted }}>Your reward: {goal.personal_reward}</Text>
+          : null}
+      </View>
+
+      <ErrorText message={error} />
+      {celebration ? (
+        <View style={[styles.card, { backgroundColor: c.accent, borderColor: c.accent }]}>
+          <Text style={{ color: c.onAccent, fontSize: 17, fontWeight: '800' }}>{celebration}</Text>
+        </View>
+      ) : null}
+
+      {isActive ? (
+        <>
+          <Text style={[styles.heading, { color: c.text }]}>Log progress</Text>
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            {[1, 5, 10].map((amount) => (
+              <View key={amount} style={{ flex: 1 }}>
+                <Button
+                  label={`+${amount}`}
+                  variant="ghost"
+                  loading={busy}
+                  onPress={() => run(async () => {
+                    if (!profile) throw new Error('Profile not loaded yet.');
+                    setGoal(await logProgress(profile, goal, amount));
+                    await refreshProfile();
+                  })}
+                />
+              </View>
+            ))}
+          </View>
+          <TextField
+            label={`Custom amount (${goal.unit})`}
+            value={customAmount}
+            onChangeText={setCustomAmount}
+            keyboardType="numeric"
+            placeholder="e.g. 3"
+          />
+          <Button
+            label="Add custom progress"
+            variant="ghost"
+            loading={busy}
+            onPress={() => run(async () => {
+              const amount = Number(customAmount);
+              if (!profile) throw new Error('Profile not loaded yet.');
+              if (!Number.isFinite(amount) || amount === 0) throw new Error('Enter an amount first.');
+              setGoal(await logProgress(profile, goal, amount));
+              setCustomAmount('');
+              await refreshProfile();
+            })}
+          />
+          <Button
+            label="Complete goal and claim XP"
+            loading={busy}
+            onPress={() => run(async () => {
+              if (!profile) throw new Error('Profile not loaded yet.');
+              const result = await completeGoal(profile, goal);
+              await refreshProfile();
+              await load();
+              setCelebration(
+                `Goal complete. +${result.xpEarned} XP` +
+                (goal.personal_reward ? ` — now go claim your reward: ${goal.personal_reward}` : '') +
+                (result.note ? `\n${result.note}` : ''),
+              );
+            })}
+          />
+        </>
+      ) : null}
+
+      {goal.status !== 'completed' ? (
+        <>
+          <Button
+            label={goal.status === 'paused' ? 'Resume goal' : 'Pause goal'}
+            variant="ghost"
+            loading={busy}
+            onPress={() => run(async () => {
+              await setGoalStatus(goal.id, goal.status === 'paused' ? 'active' : 'paused');
+              await load();
+            })}
+          />
+          <Button
+            label="Edit goal"
+            variant="ghost"
+            onPress={() => router.push({ pathname: '/(tabs)/create', params: { id: goal.id } })}
+          />
+        </>
+      ) : null}
+
+      <Button
+        label="Delete goal"
+        variant="danger"
+        loading={busy}
+        onPress={() => Alert.alert(
+          'Delete this goal?',
+          'Its progress history will be deleted too. XP already earned stays.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Delete', style: 'destructive',
+              onPress: () => run(async () => {
+                await deleteGoal(goal.id);
+                router.replace('/(tabs)/goals');
+              }),
+            },
+          ],
+        )}
+      />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
+  heading: { fontSize: 20, fontWeight: '800' },
+});

@@ -1,0 +1,100 @@
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useAuth } from '../../src/providers/AuthProvider';
+import { listGoals } from '../../src/services/goals';
+import { levelFromXp } from '../../src/lib/xp';
+import { isoDate, motivationForToday } from '../../src/constants';
+import { GoalCard, goalPercent } from '../../src/components/GoalCard';
+import { Button, EmptyState, ErrorText, ProgressBar, Subtitle, Title } from '../../src/components/ui';
+import { radius, spacing, useColors } from '../../src/theme';
+import type { Goal } from '../../src/types';
+
+export default function Dashboard() {
+  const c = useColors();
+  const router = useRouter();
+  const { session, profile, refreshProfile } = useAuth();
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!session) return;
+    setError(null);
+    try {
+      await refreshProfile();
+      setGoals(await listGoals(session.user.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load your goals.');
+    } finally { setLoading(false); }
+  }, [session, refreshProfile]);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const level = levelFromXp(profile?.total_xp ?? 0);
+  const today = isoDate(new Date());
+  const active = goals.filter((g) => g.status === 'active');
+  const todaysGoals = active.filter((g) => g.deadline <= today || g.duration_type === 'daily');
+  const upcoming = active.filter((g) => !todaysGoals.includes(g)).slice(0, 3);
+  const dailyPercent = active.length === 0
+    ? 0
+    : Math.round(active.reduce((sum, g) => sum + goalPercent(g), 0) / active.length);
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+
+  return (
+    <ScrollView
+      style={{ backgroundColor: c.background }}
+      contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.xl, gap: spacing.md }}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+    >
+      <View>
+        <Subtitle>{greeting}{profile?.username ? `, ${profile.username}` : ''}</Subtitle>
+        <Title>Level {level.level}</Title>
+      </View>
+
+      <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+        <View style={styles.row}>
+          <Text style={{ color: c.text, fontWeight: '700' }}>{profile?.total_xp ?? 0} XP total</Text>
+          <Text style={{ color: c.muted }}>
+            {level.xpNeededForNext - level.xpIntoLevel} XP to Level {level.level + 1}
+          </Text>
+        </View>
+        <ProgressBar percent={level.progressPercent} />
+        <View style={styles.row}>
+          <Text style={{ color: c.muted }}>Daily progress: {dailyPercent}%</Text>
+          <Text style={{ color: c.muted }}>Streak: {profile?.current_streak ?? 0} day{(profile?.current_streak ?? 0) === 1 ? '' : 's'}</Text>
+        </View>
+      </View>
+
+      <View style={[styles.card, { backgroundColor: c.accent, borderColor: c.accent }]}>
+        <Text style={{ color: c.onAccent, fontSize: 16, fontWeight: '600', lineHeight: 22 }}>
+          {motivationForToday()}
+        </Text>
+      </View>
+
+      <ErrorText message={error} />
+      {loading && goals.length === 0 ? <ActivityIndicator color={c.text} /> : null}
+
+      <Text style={[styles.heading, { color: c.text }]}>Today&apos;s goals</Text>
+      {todaysGoals.length === 0 && !loading
+        ? <EmptyState title="Nothing due today" body="Create a daily goal and start earning XP." />
+        : todaysGoals.map((g) => <GoalCard key={g.id} goal={g} />)}
+
+      {upcoming.length > 0 ? (
+        <>
+          <Text style={[styles.heading, { color: c.text }]}>Upcoming</Text>
+          {upcoming.map((g) => <GoalCard key={g.id} goal={g} />)}
+        </>
+      ) : null}
+
+      <Button label="+ New goal" onPress={() => router.push('/(tabs)/create')} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
+  row: { flexDirection: 'row', justifyContent: 'space-between' },
+  heading: { fontSize: 20, fontWeight: '800', marginTop: spacing.sm },
+});

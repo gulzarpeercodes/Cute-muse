@@ -6,7 +6,7 @@
   iOS. Expo removes most native build pain for a beginner: the app runs on a
   real phone via Expo Go with a QR code, and later EAS Build produces store
   builds. TypeScript catches whole classes of bugs before the app runs.
-- **Expo Router** — file-based navigation: `app/(tabs)/goals.tsx` *is* the
+- **Expo Router** — file-based navigation: `app/tabs/goals.tsx` *is* the
   Goals tab. Easy to reason about, and deep links (e.g. password reset)
   come naturally.
 - **Supabase (PostgreSQL + Auth)** — gives email auth, a real relational

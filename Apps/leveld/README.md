@@ -108,7 +108,7 @@ Notes:
 leveld/
 ├── app/                  Screens (Expo Router: each file = one screen)
 │   ├── index.tsx         Front door: sends you to login / onboarding / app
-│   ├── (auth)/           login, register, forgot-password
+│   ├── auth/           login, register, forgot-password
 │   ├── onboarding.tsx    Username, interests, first goal
 │   ├── (tabs)/           Home, Goals, Create, Progress, Profile
 │   └── goal/[id].tsx     One goal: log progress, complete, edit, delete
