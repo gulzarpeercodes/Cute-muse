@@ -8,7 +8,7 @@ progress, earn XP, and level up as a person. It is not an ordinary habit
 tracker — the long-term vision adds attributes, achievements, boss battles,
 friends, leaderboards and an AI coach (see the roadmap below).
 
-This folder contains **Phases 1–3**: the foundation, progression, and analytics. One codebase for
+This folder contains **all five phases**: foundation, progression, analytics, social, and challenges/coach/Year Wrapped. One codebase for
 Android and iOS, built with React Native + Expo + TypeScript, with Supabase
 (PostgreSQL) as the backend for accounts and cloud data.
 
@@ -118,10 +118,39 @@ Supabase SQL Editor **after** `supabase/schema.sql` and
 `supabase/phase2.sql`. Until it is run, earlier phases keep working and
 the Social tab explains what to run.
 
+## What Phase 5 includes
+
+- **Challenges** (Home → Challenges & Boss Battles): join structured
+  challenges — 7-Day Reading, 30-Day Fitness, 21-Day Discipline, 14-Day
+  Study Sprint — each with a daily target, XP reward and your own written
+  reward. Check in daily (extra effort counts up to double the daily
+  target), watch progress, complete to earn XP and claim your reward
+- **Boss Battles:** The Iron Month and The Quiet War — 30-day bosses with
+  HP. Every check-in deals damage; defeat the boss for bonus XP and your
+  reward. Sophisticated, not childish: the opponent is the version of
+  you that quits
+- **LEVELD Coach** (Home → LEVELD Coach): honest guidance computed from
+  your real goals — what to focus on, whether you are on pace, streak
+  warnings, a plan for your week, one-tap realistic goal templates, and
+  breaking a big goal into 3 milestones. It works fully offline with no
+  AI API key and makes no external AI calls; every line references your
+  actual goals and rewards. (A real LLM can be plugged in later through
+  your own server — see `.env.example`. Never put a secret key in the app.)
+- **Year Wrapped** (Profile → Year Wrapped): your year in LEVELD — XP,
+  levels gained, goals completed by category, active days, longest
+  streak, most productive month, biggest achievement, attribute growth —
+  as a shareable story card (Share button sends a text summary). Pick
+  past years too, once you have data in them
+
+Phase 5 needs one extra database step: run `supabase/phase5.sql` in the
+Supabase SQL Editor **after** `phase4.sql`. Until it is run, earlier
+phases keep working, Coach and Year Wrapped already work, and the
+Challenges screens explain what to run.
+
 ## What is NOT done yet
 
-- **Phase 5:** challenges, Boss Battles, AI assistant, Year Wrapped
-- Profile picture upload, sub-tasks/milestones, push notifications
+- Device testing on a real phone (Expo Go) — the next step
+- Profile picture upload, push notifications, realtime messages
 - Publishing to the App Store / Play Store (needs your developer accounts;
   Apple charges yearly, Google a one-time fee — later, when the app is ready)
 
@@ -143,9 +172,11 @@ and the free **Expo Go** app on your phone (App Store / Play Store).
 2. Open the file `supabase/schema.sql` from this folder, copy everything,
    paste it into the SQL Editor, and click **Run**.
 3. You should see "Success". This creates the tables and the privacy rules.
-4. Then do the same with `supabase/phase2.sql` (Phase 2: attributes,
-   achievements, reward claiming). Always run `schema.sql` first and
-   `phase2.sql` second.
+4. Then do the same, in order, with `supabase/phase2.sql` (attributes,
+   achievements, rewards), `supabase/phase4.sql` (social) and
+   `supabase/phase5.sql` (challenges & boss battles). Always run
+   `schema.sql` first; each later file builds on the ones before it.
+   (Phase 3 analytics and the Coach/Year Wrapped need no SQL.)
 
 ### 3. Connect the app to your Supabase
 
@@ -199,6 +230,7 @@ leveld/
 ├── supabase/schema.sql   Phase 1 tables + privacy rules (run first)
 ├── supabase/phase2.sql   Phase 2 additions (run second)
 ├── supabase/phase4.sql   Phase 4 social additions (run third)
+├── supabase/phase5.sql   Phase 5 challenges/bosses (run fourth)
 └── docs/ARCHITECTURE.md  Why things were built this way
 ```
 
@@ -214,8 +246,12 @@ Phases 2–5 without a rewrite.
 | 1 | Architecture, auth, onboarding, navigation, dashboard, goals, basic XP, database |
 | 2 | Level titles, attributes, achievements, reward sections, streaks |
 | 3 | Analytics, progress calendar, weekly/monthly reports |
-| 4 (this) | Social profiles, friends, feed, messages, leaderboards, Progress Twin |
-| 5 | Challenges, Boss Battles, AI assistant, Year Wrapped |
+| 4 | Social profiles, friends, feed, messages, leaderboards, Progress Twin |
+| 5 (this) | Challenges, Boss Battles, LEVELD Coach, Year Wrapped |
+
+**All five planned phases are built.** What comes next is not more
+features: testing on a real phone, fixing what real use reveals, then
+store release (developer accounts, app icons/screenshots, privacy policy).
 
 Each phase is built and tested before the next begins, so working features
 never break.

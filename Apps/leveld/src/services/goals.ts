@@ -95,7 +95,7 @@ export async function logProgress(
   return data as Goal;
 }
 
-async function touchStreak(
+export async function touchStreak(
   profile: Profile,
 ): Promise<{ current: number; longest: number }> {
   const today = isoDate(new Date());

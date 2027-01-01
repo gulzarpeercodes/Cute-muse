@@ -171,3 +171,43 @@ narrow, opt-in surfaces created by `supabase/phase4.sql`:
   rows have no admin UI yet, and multi-user behaviour (RLS edge cases)
   needs live testing with two real accounts — the policies were
   designed deny-by-default but not yet exercised end-to-end.
+
+## Phase 5 additions — challenges, boss battles, coach, Year Wrapped
+
+- **Templates in code, state in DB.** Six built-in challenge/boss
+  templates live in `src/lib/challenges.ts` (key, duration, daily target,
+  XP, boss HP). Joining creates a `user_challenges` row (snapshot of the
+  template + the user's own reward); `challenge_checkins` holds one row
+  per day (unique per challenge+date). Both tables are own-rows-only RLS,
+  like goals — challenges are private by default.
+- **Boss = challenge with HP.** Damage per check-in is proportional to
+  the capped amount (`damageForCheckin`), so HP reaches zero exactly when
+  the target total is met. No separate boss engine to keep in sync.
+- **Anti-exploit.** A day's check-in counts at most 2x the daily target;
+  completion XP goes through `xp_events` with a unique index per
+  challenge (award once, ever), respects the 500/day cap, and is cut to
+  25% if a long challenge is "finished" in under a third of its length.
+  Completion also touches the streak, re-evaluates achievements, and
+  posts a feed event (`challenge_completed` / `boss_defeated`, added to
+  the feed check constraint by phase5.sql) at the user's chosen
+  visibility — private users post nothing.
+- **LEVELD Coach is rule-based, honestly.** `src/services/coach.ts` is
+  pure functions over the user's real goals/profile: pace analysis
+  (percent done vs percent of time elapsed), nearest-deadline focus,
+  streak risk, a 7-day plan spreading remaining work over days left,
+  one-tap realistic goal templates, and breaking a big goal into 3
+  milestone goals the user accepts. No external AI call, no invented
+  advice. A real LLM can be plugged in later behind
+  `EXPO_PUBLIC_COACH_API_URL` pointing at the user's own server (secret
+  keys must never ship in the app); the coach summary is the payload.
+- **Year Wrapped is derived, not stored.** `src/services/wrapped.ts`
+  aggregates goals/progress/xp_events/user_achievements for a chosen
+  year: XP, levels gained (level from cumulative XP before vs after),
+  completions by category, fitness completions, reading pages/books only
+  when the goal unit really says so, longest consecutive active-day run,
+  most productive month, latest achievement that year, and attribute
+  growth recomputed with the same rules that awarded it. Sharing uses
+  the React Native Share API with a text summary; the story card is a
+  designed in-app view (image export would need a new dependency).
+- **Graceful degradation:** before `phase5.sql` runs, challenge screens
+  show the setup message; Coach and Wrapped work without it.

@@ -102,6 +102,8 @@ export default function Profile() {
       <AttributesCard attributes={normalizeAttributes(profile?.attributes)} />
       <AchievementsCard unlockedKeys={unlockedKeys} stats={stats} />
       <Button label="View progress" variant="ghost" onPress={() => router.push('/(tabs)/progress')} />
+      <Button label="Year Wrapped" variant="ghost" onPress={() => router.push('/wrapped')} />
+      <Button label="Challenges & Boss Battles" variant="ghost" onPress={() => router.push('/challenges')} />
       <ErrorText message={error} />
       {saved ? <Subtitle>Saved.</Subtitle> : null}
       <TextField label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" />

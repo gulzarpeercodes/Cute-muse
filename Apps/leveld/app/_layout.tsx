@@ -19,6 +19,10 @@ export default function RootLayout() {
         <Stack.Screen name="goal/[id]" options={{ headerShown: true, title: 'Goal' }} />
         <Stack.Screen name="user/[username]" options={{ headerShown: true, title: 'Profile' }} />
         <Stack.Screen name="messages/[userId]" options={{ headerShown: true, title: 'Messages' }} />
+        <Stack.Screen name="challenges" options={{ headerShown: true, title: 'Challenges' }} />
+        <Stack.Screen name="challenge/[id]" options={{ headerShown: true, title: 'Challenge' }} />
+        <Stack.Screen name="coach" options={{ headerShown: true, title: 'LEVELD Coach' }} />
+        <Stack.Screen name="wrapped" options={{ headerShown: true, title: 'Year Wrapped' }} />
       </Stack>
     </AuthProvider>
   );

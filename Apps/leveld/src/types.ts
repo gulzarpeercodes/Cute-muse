@@ -61,6 +61,7 @@ export interface XpEvent {
   id: string;
   user_id: string;
   goal_id: string | null;
+  user_challenge_id?: string | null;
   amount: number;
   reason: string;
   created_at: string;
@@ -118,7 +119,7 @@ export interface Friendship {
 export interface FeedEvent {
   id: string;
   user_id: string;
-  event_type: 'goal_completed' | 'achievement' | 'level_up';
+  event_type: 'goal_completed' | 'achievement' | 'level_up' | 'challenge_completed' | 'boss_defeated';
   title: string;
   detail: string | null;
   visibility: Visibility;
@@ -160,4 +161,40 @@ export interface TwinSuggestion {
   achievements_count: number;
   compatibility: number;
   shared_interests: string[];
+}
+
+// Phase 5: challenges & boss battles (supabase/phase5.sql).
+export type ChallengeKind = 'challenge' | 'boss';
+export type ChallengeStatus = 'active' | 'completed' | 'abandoned';
+
+export interface UserChallenge {
+  id: string;
+  user_id: string;
+  template_key: string;
+  title: string;
+  category: string;
+  kind: ChallengeKind;
+  duration_days: number;
+  daily_target: number;
+  unit: string;
+  xp_reward: number;
+  personal_reward: string | null;
+  boss_name: string | null;
+  boss_hp_max: number | null;
+  started_on: string;
+  ends_on: string;
+  status: ChallengeStatus;
+  completed_at: string | null;
+  reward_claimed_at: string | null;
+  created_at: string;
+}
+
+export interface ChallengeCheckin {
+  id: string;
+  user_challenge_id: string;
+  user_id: string;
+  checkin_date: string;
+  amount: number;
+  damage: number;
+  created_at: string;
 }

@@ -114,6 +114,30 @@ export default function Dashboard() {
         </>
       ) : null}
 
+      <Pressable
+        onPress={() => router.push('/coach')}
+        style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
+      >
+        <View style={styles.row}>
+          <Text style={{ color: c.text, fontWeight: '700' }}>LEVELD Coach</Text>
+          <Text style={{ color: c.muted }}>Your next step →</Text>
+        </View>
+        <Text style={{ color: c.muted }}>
+          A plan for your week, from your real goals and pace.
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={() => router.push('/challenges')}
+        style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
+      >
+        <View style={styles.row}>
+          <Text style={{ color: c.text, fontWeight: '700' }}>Challenges & Boss Battles</Text>
+          <Text style={{ color: c.muted }}>Check in →</Text>
+        </View>
+        <Text style={{ color: c.muted }}>
+          7-day reading, 30-day fitness, or face a boss.
+        </Text>
+      </Pressable>
       <Button label="+ New goal" onPress={() => router.push('/(tabs)/create')} />
     </ScrollView>
   );
