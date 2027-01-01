@@ -18,4 +18,13 @@ Everything here is kept separately under its own heading.
   game: goals for a day/week/month/year, personal rewards, progress
   tracking, XP and levels. Phase 1 foundation; see its README for setup.
 
+## Games
+
+- [Highway Driving Simulator](Games/highway-driving-simulator/) — a
+  browser-based 3D highway driving game (Three.js + TypeScript + Vite +
+  Rapier.js + React) inspired by Assetto Corsa No Hesi, in a polished
+  stylised low-poly world of faceted mountains and pine forests.
+  Milestone 01: a ~3 km curved highway, drivable car, chase camera and
+  keyboard controls. Traffic and multiplayer come in later milestones.
+
 More headings will be added as Muhammad decides them.
