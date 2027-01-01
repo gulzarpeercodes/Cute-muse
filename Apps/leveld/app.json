@@ -1,1 +1,30 @@
-{"expo":{"android":{"adaptiveIcon":{"backgroundColor":"#ffffff"},"package":"com.leveld.app"},"experiments":{"typedRoutes":true},"ios":{"bundleIdentifier":"com.leveld.app","supportsTablet":true},"name":"LEVELD","orientation":"portrait","plugins":["expo-router"],"scheme":"leveld","slug":"leveld","splash":{"backgroundColor":"#ffffff"},"userInterfaceStyle":"automatic","version":"0.1.0"}}
+{
+  "expo": {
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.leveld.app"
+    },
+    "experiments": {
+      "typedRoutes": true
+    },
+    "ios": {
+      "bundleIdentifier": "com.leveld.app",
+      "supportsTablet": true
+    },
+    "name": "LEVELD",
+    "orientation": "portrait",
+    "plugins": [
+      "expo-router",
+      "expo-asset"
+    ],
+    "scheme": "leveld",
+    "slug": "leveld",
+    "splash": {
+      "backgroundColor": "#ffffff"
+    },
+    "userInterfaceStyle": "automatic",
+    "version": "0.1.0"
+  }
+}
