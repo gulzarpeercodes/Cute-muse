@@ -99,3 +99,10 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- Table privileges for logged-in users (RLS above still limits each user
+-- to their own rows). Anonymous visitors get no access.
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on public.goals to authenticated;
+grant select, insert, update, delete on public.goal_progress to authenticated;
+grant select, insert, update, delete on public.xp_events to authenticated;
