@@ -3,27 +3,37 @@
  * Change colours, road size, car performance and quality settings here
  * instead of hunting through the individual systems.
  */
+const LANE_COUNT = 5;
+const LANE_WIDTH = 3.6;
+const ROAD_WIDTH = LANE_COUNT * LANE_WIDTH; // 18 m, one carriageway
+
 export const CONFIG = {
   title: 'HIGHWAY',
-  subtitle: 'No Hesi style highway driving',
+  subtitle: 'No Hesi style five-lane highway driving',
 
   road: {
-    /** Total asphalt width in metres (2 lanes each way). */
-    width: 12,
-    /** Lateral offset of the white lane dashes from the centre line. */
-    laneDashOffset: 3,
+    /** Five parallel lanes, ALL travelling in the same direction
+     *  (merged No Hesi carriageway — no opposing traffic, no median).
+     *  Lane index 0 is the rightmost (slow) lane at lateral -7.2,
+     *  lane 4 the leftmost (fast) lane at +7.2. Lateral + = left. */
+    laneCount: LANE_COUNT,
+    laneWidth: LANE_WIDTH,
+    /** Total asphalt width in metres (laneCount × laneWidth). */
+    width: ROAD_WIDTH,
+    /** Lane the player starts / restarts in (second from right). */
+    startLaneIndex: 1,
     /** Lateral offset of the guardrails from the centre line. */
-    guardrailOffset: 6.4,
+    guardrailOffset: ROAD_WIDTH / 2 + 0.4,
     /**
      * Playable boundary: |lateral offset| of the car centre beyond which it
-     * has left the highway (asphalt edge is at width/2 = 6). Crossing it —
+     * has left the highway (asphalt edge is at width/2 = 9). Crossing it —
      * or hitting the guardrail hard — ends the run. Derived from the same
      * width the asphalt ribbon is built with, so rendering, colliders and
      * boundary detection can never disagree.
      */
-    boundaryOffset: 6.05,
+    boundaryOffset: ROAD_WIDTH / 2 + 0.05,
     /** |lateral| where the car body reaches the guardrail (rail - half width). */
-    railContactOffset: 5.05,
+    railContactOffset: ROAD_WIDTH / 2 - 0.95,
     /** Lateral speed (m/s) into the rail that counts as a crash. */
     crashLateralSpeed: 3.2,
     /** Number of spline samples used for geometry + gameplay queries. */
@@ -49,8 +59,8 @@ export const CONFIG = {
   camera: {
     baseFov: 62,
     maxFov: 74,
-    chaseDistance: 8.6,
-    chaseHeight: 3.0,
+    chaseDistance: 6.2,
+    chaseHeight: 2.4,
   },
 
   rendering: {
@@ -75,12 +85,12 @@ export const CONFIG = {
      */
     density: 'medium' as 'easy' | 'medium' | 'hard',
     presets: {
-      easy: { targetCount: 10 },
-      medium: { targetCount: 20 },
-      hard: { targetCount: 28 },
+      easy: { targetCount: 14 },
+      medium: { targetCount: 26 },
+      hard: { targetCount: 38 },
     },
     /** Hard cap on pooled traffic vehicles (mobile performance guard). */
-    maxVehicles: 28,
+    maxVehicles: 38,
     /** Spawn window ahead of the player (m): far enough to avoid pop-in
      *  (fog starts at 200 m), close enough to keep the pool small. */
     spawnAheadMin: 420,

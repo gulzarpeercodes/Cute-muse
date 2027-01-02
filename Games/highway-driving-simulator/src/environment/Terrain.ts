@@ -42,14 +42,14 @@ export class Terrain {
     const rim = smoothstep(620, 940, distFromCentre) * 130;
 
     // Stay glued to the road near the asphalt, blend out to hills.
-    const blend = smoothstep(16, 130, distToRoad);
+    const blend = smoothstep(CONFIG.road.width / 2 + 10, 130, distToRoad);
     const natural = roadY + (hills + detail + rim) * blend;
     // Road corridor: force terrain below the asphalt/shoulder near the
     // highway. The terrain grid (~7.4 m facets) is coarser than the road
     // is wide, so without this, big grass triangles sliced across the
     // asphalt and the road looked green. The shoulder apron mesh covers
     // the seam; terrain rises back to natural height beyond it.
-    const corridor = smoothstep(9.5, 26, distToRoad);
+    const corridor = smoothstep(CONFIG.road.width / 2 + 3.5, CONFIG.road.width / 2 + 20, distToRoad);
     const belowRoad = roadY - 0.85;
     return belowRoad + (natural - belowRoad) * corridor;
   }

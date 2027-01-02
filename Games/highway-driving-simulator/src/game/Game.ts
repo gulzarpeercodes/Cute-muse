@@ -20,7 +20,7 @@ export class Game {
   readonly state = new GameState();
   private readonly renderer: Renderer;
   private readonly environment: Environment;
-  /** Unified keyboard + touch + gyro input (UI writes touch axes here). */
+  /** Unified keyboard + touch input (UI writes touch axes here). */
   readonly input = new InputManager();
   private readonly cameraRig: CameraRig;
   private physics: PhysicsWorld | null = null;
@@ -159,7 +159,7 @@ export class Game {
     const rawDt = (time - this.lastTime) / 1000;
     const dt = clamp(rawDt, 0, 0.05);
     this.lastTime = time;
-    // Touch/gyro smoothing (button ramp, wheel return, gyro filter) uses
+    // Touch smoothing (steering-button ramp/return) uses
     // real elapsed time so controls feel responsive even if the frame
     // rate dips; physics keeps the clamped dt for stability.
     if (this.state.phase === 'driving') this.input.update(clamp(rawDt, 0, 1));

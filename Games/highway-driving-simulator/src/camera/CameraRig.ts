@@ -65,8 +65,11 @@ export class CameraRig {
       ? lerpAngle(this.smoothedYaw, vehicle.yaw, dampFactor(yawLambda, dt))
       : vehicle.yaw;
 
-    const distance = CONFIG.camera.chaseDistance + speedRatio * 2.4;
-    const height = CONFIG.camera.chaseHeight + speedRatio * 0.7;
+    // Close chase framing (6.2 m / 2.4 m at rest, easing out slightly
+    // with speed): the car fills more of the frame while the look-ahead
+    // below keeps traffic ahead readable.
+    const distance = CONFIG.camera.chaseDistance + speedRatio * 1.6;
+    const height = CONFIG.camera.chaseHeight + speedRatio * 0.5;
     const desired = new THREE.Vector3(
       vehicle.position.x - Math.sin(this.smoothedYaw) * distance,
       vehicle.position.y + height,
@@ -87,7 +90,7 @@ export class CameraRig {
     const forward = new THREE.Vector3(Math.sin(vehicle.yaw), 0, Math.cos(vehicle.yaw));
     this.lookTarget
       .copy(vehicle.position)
-      .addScaledVector(forward, 6)
+      .addScaledVector(forward, 7)
       .add(new THREE.Vector3(0, 1.2, 0));
     this.smoothedLookTarget.lerp(this.lookTarget, dampFactor(8, dt));
     this.camera.lookAt(this.smoothedLookTarget);

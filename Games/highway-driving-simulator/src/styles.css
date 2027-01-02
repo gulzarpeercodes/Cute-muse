@@ -558,8 +558,7 @@ body,
   z-index: 5;
 }
 
-.touch-controls button,
-.touch-wheel {
+.touch-controls button {
   pointer-events: auto;
   touch-action: none;
   -webkit-user-select: none;
@@ -602,124 +601,10 @@ body,
   background: rgba(255, 194, 28, 0.75);
 }
 
-.touch-gyro-hint {
-  position: absolute;
-  top: calc(66px + env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 5px 14px;
-  background: var(--panel-soft);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
-}
-
 .touch-steering {
   position: absolute;
   left: calc(14px + env(safe-area-inset-left));
   bottom: calc(14px + env(safe-area-inset-bottom));
-}
-
-/* Gyro tilt indicator: shows live steering position vs calibrated centre. */
-.touch-tilt-indicator {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  background: var(--panel-soft);
-  backdrop-filter: blur(8px);
-  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
-  opacity: 0.85;
-}
-
-.touch-tilt-label {
-  color: var(--text);
-  font-size: 11px;
-  opacity: 0.7;
-}
-
-.touch-tilt-track {
-  position: relative;
-  width: 120px;
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.touch-tilt-centre {
-  position: absolute;
-  left: 50%;
-  top: -4px;
-  width: 2px;
-  height: 14px;
-  margin-left: -1px;
-  background: rgba(255, 255, 255, 0.75);
-}
-
-.touch-tilt-marker {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 2px 8px rgba(0, 20, 40, 0.5);
-  will-change: transform;
-}
-
-.touch-wheel {
-  width: min(196px, 34vw, 42vh);
-  height: min(196px, 34vw, 42vh);
-  border-radius: 50%;
-  cursor: grab;
-  filter: drop-shadow(0 8px 18px rgba(0, 20, 40, 0.45));
-  will-change: transform;
-}
-
-.touch-wheel svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.wheel-rim {
-  fill: rgba(8, 20, 32, 0.42);
-  stroke: rgba(10, 22, 34, 0.88);
-  stroke-width: 17;
-}
-
-.wheel-rim-inner {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.35);
-  stroke-width: 2.5;
-}
-
-.wheel-spoke {
-  fill: rgba(10, 22, 34, 0.82);
-}
-
-.wheel-marker {
-  fill: var(--accent);
-}
-
-.wheel-hub {
-  fill: rgba(10, 22, 34, 0.9);
-  stroke: rgba(255, 255, 255, 0.4);
-  stroke-width: 2;
-}
-
-.wheel-hub-centre {
-  fill: var(--accent);
-}
-
-.touch-wheel.touch-pressed .wheel-rim {
-  stroke: rgba(255, 194, 28, 0.9);
 }
 
 .touch-steer-buttons {
@@ -800,11 +685,6 @@ body,
   transform: scale(0.96);
 }
 
-.touch-wheel.touch-pressed {
-  filter: drop-shadow(0 8px 18px rgba(0, 20, 40, 0.45)) brightness(1.15);
-  transform: none; /* rotation is set inline; don't fight it */
-}
-
 .touch-rotate-hint {
   display: none;
 }
@@ -830,10 +710,6 @@ body,
     text-transform: uppercase;
     white-space: nowrap;
     clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
-  }
-  .touch-wheel {
-    width: min(140px, 38vw);
-    height: min(140px, 38vw);
   }
   .touch-pedals {
     gap: 8px;
@@ -981,59 +857,6 @@ body,
 
 .settings-option-active small {
   color: rgba(35, 22, 0, 0.72);
-}
-
-.settings-sliders {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-
-.settings-slider {
-  width: 100%;
-  height: 32px;
-  accent-color: var(--accent);
-  touch-action: pan-x;
-}
-
-.settings-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: 4px;
-}
-
-.settings-action {
-  min-height: 48px;
-  border: 0;
-  cursor: pointer;
-  padding: 10px 20px;
-  font-family: var(--display-font);
-  font-size: 14px;
-  font-weight: 800;
-  font-style: italic;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.14);
-  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
-  touch-action: manipulation;
-}
-
-.settings-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text);
-  min-height: 48px;
-}
-
-.settings-check input {
-  width: 22px;
-  height: 22px;
-  accent-color: var(--accent);
 }
 
 .settings-status {

@@ -81,7 +81,7 @@ export const VEHICLE_SPECS: Record<TrafficVehicleType, VehicleSpec> = {
 
 /** How many pooled models of each type to pre-build (sums to the hard cap). */
 export const POOL_COUNTS: Record<TrafficVehicleType, number> = {
-  sedan: 7, sports: 3, hatchback: 5, suv: 5, pickup: 3, bus: 2, truck: 3,
+  sedan: 10, sports: 4, hatchback: 7, suv: 7, pickup: 4, bus: 3, truck: 3,
 };
 
 export interface TrafficModel {

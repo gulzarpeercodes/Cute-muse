@@ -23,7 +23,8 @@ export class VehicleController {
   private readonly body: RAPIER.RigidBody;
   private readonly physics: PhysicsWorld;
   private nearestIndex = 0;
-  private prevLateralOffset = -1.5;
+  private prevLateralOffset =
+    -CONFIG.road.width / 2 + CONFIG.road.laneWidth * (CONFIG.road.startLaneIndex + 0.5);
   private smoothedThrottle = 0;
   private smoothedBrake = 0;
   private smoothedYawRate = 0;
@@ -47,12 +48,13 @@ export class VehicleController {
     private readonly state: VehicleState,
   ) {
     this.physics = physics;
-    // Start in the right-hand lane, facing along the road.
-    this.spline.sampleAt(0, -1.5, this.tmpSample);
+    // Start in the start lane (second from right), facing along the road.
+    const startLateral = this.laneCentre(CONFIG.road.startLaneIndex);
+    this.spline.sampleAt(0, startLateral, this.tmpSample);
     state.position.copy(this.tmpSample.position);
     state.yaw = this.tmpSample.yaw;
     state.roadDistance = 0;
-    state.lateralOffset = -1.5;
+    state.lateralOffset = startLateral;
 
     const spawn = this.tmpSample.position.clone();
     spawn.y += 0.56;
@@ -60,24 +62,33 @@ export class VehicleController {
     this.syncMesh(0);
   }
 
-  /** Put the car back in its lane at the nearest point on the road. */
+  /** Lateral centre of a lane (index 0 = rightmost/slow). */
+  private laneCentre(laneIndex: number): number {
+    return -CONFIG.road.width / 2 + CONFIG.road.laneWidth * (laneIndex + 0.5);
+  }
+
+  /** Put the car back in the nearest lane at the nearest point on the road. */
   resetToRoad(): void {
     const nearest = this.spline.nearestSample(this.state.position, this.nearestIndex);
     this.nearestIndex = nearest.index;
-    const lane = this.state.lateralOffset >= 0 ? 1.5 : -1.5;
-    this.placeOnRoad(nearest.distance, lane);
+    const half = CONFIG.road.width / 2;
+    const laneIndex = Math.min(
+      CONFIG.road.laneCount - 1,
+      Math.max(0, Math.floor((this.state.lateralOffset + half) / CONFIG.road.laneWidth)),
+    );
+    this.placeOnRoad(nearest.distance, this.laneCentre(laneIndex));
   }
 
   /** Back to the start line for a fresh run (restart / main menu). */
   resetToStart(): void {
     this.nearestIndex = 0;
-    this.placeOnRoad(0, -1.5);
+    this.placeOnRoad(0, this.laneCentre(CONFIG.road.startLaneIndex));
   }
 
   private placeOnRoad(distance: number, lane: number): void {
     this.spline.sampleAt(distance, lane, this.tmpSample);
-    // Face along the road in the direction of the lane's travel.
-    const yaw = lane < 0 ? this.tmpSample.yaw : this.tmpSample.yaw + Math.PI;
+    // All five lanes travel the same way: always face along +tangent.
+    const yaw = this.tmpSample.yaw;
     this.state.yaw = yaw;
     this.state.speedMs = 0;
     this.state.steering = 0;

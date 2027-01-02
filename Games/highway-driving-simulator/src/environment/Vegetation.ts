@@ -179,7 +179,7 @@ export class Vegetation {
       [[0.95,1.5,1.35,M],[0.68,1.35,2.35,M],[0.4,1.15,3.25,L]],
     ];
     const group = new THREE.Group();
-    const positions = this.clusteredPlacements(CONFIG.world.pineCount, 11.5, 165);
+    const positions = this.clusteredPlacements(CONFIG.world.pineCount, 14.5, 168);
     const allPlacements: { position: THREE.Vector3; scale: number }[] = [];
     variantTiers.forEach((tiers, variant) => {
       const trunkH = variant === 3 ? 2.6 : variant === 5 ? 1.0 : 1.6;
@@ -238,7 +238,7 @@ export class Vegetation {
 
     const placements = [];
     const tint = new THREE.Color();
-    for (const position of this.clusteredPlacements(CONFIG.world.roundTreeCount, 17, 215, 0.5)) {
+    for (const position of this.clusteredPlacements(CONFIG.world.roundTreeCount, 20, 218, 0.5)) {
       position.y -= 0.25;
       tint.setHSL(0.35 + this.rng.range(-0.06, 0.02), 0.3, this.rng.range(0.74, 0.96));
       placements.push({ position, scale: this.rng.range(0.9, 1.8), tint: tint.clone() });
@@ -251,7 +251,7 @@ export class Vegetation {
 
   private buildRocks(): THREE.Group {
     const group = new THREE.Group();
-    const positions = this.clusteredPlacements(CONFIG.world.rockCount, 9.4, 110, 0.45);
+    const positions = this.clusteredPlacements(CONFIG.world.rockCount, 12.4, 113, 0.45);
     for (let variant = 0; variant < 2; variant++) {
       const rock = new THREE.IcosahedronGeometry(1, variant === 0 ? 0 : 1);
       jitterVertices(rock, variant === 0 ? 0.24 : 0.16, this.rng);
@@ -292,7 +292,7 @@ export class Vegetation {
       parts.push(paintGeometry(blob, colour));
     }
     const geometry = mergePainted(parts);
-    const placements = this.clusteredPlacements(520, 9.6, 80, 0.6).map((position) => {
+    const placements = this.clusteredPlacements(520, 12.6, 83, 0.6).map((position) => {
       position.y -= 0.12;
       const tint = new THREE.Color().setHSL(
         0.35 + this.rng.range(-0.04, 0.04), 0.32, this.rng.range(0.74, 0.98));
@@ -315,7 +315,7 @@ export class Vegetation {
       new THREE.IcosahedronGeometry(0.085, 0).translate(0, 0.47, 0), 0xffffff);
     const flowerGeo = mergePainted([stem, head]);
     const flowerColours = [0xf5eeda, 0xf2c94c, 0xc9a0dc, 0xe88ca0];
-    const flowers = this.clusteredPlacements(420, 9.2, 70, 0.55).map((position) => {
+    const flowers = this.clusteredPlacements(420, 12.2, 73, 0.55).map((position) => {
       const tint = new THREE.Color(
         flowerColours[Math.floor(this.rng.next() * flowerColours.length)]);
       return { position, scale: this.rng.range(0.8, 1.5), tint };
@@ -335,7 +335,7 @@ export class Vegetation {
       cap.translate(endX, 0.26, 0);
       logParts.push(paintGeometry(cap, 0xc8a878));
     }
-    const logs = this.clusteredPlacements(64, 12, 120, 0.7).map((position) => {
+    const logs = this.clusteredPlacements(64, 15, 123, 0.7).map((position) => {
       position.y -= 0.08;
       const tint = new THREE.Color().setHSL(0.07, 0.25, this.rng.range(0.75, 1));
       return { position, scale: this.rng.range(0.7, 1.5), tint };
@@ -352,7 +352,7 @@ export class Vegetation {
     stumpTop.rotateX(-Math.PI / 2);
     stumpTop.translate(0, 0.56, 0);
     stumpParts.push(paintGeometry(stumpTop, 0xc8a878));
-    const stumps = this.clusteredPlacements(90, 11, 110, 0.65).map((position) => {
+    const stumps = this.clusteredPlacements(90, 14, 113, 0.65).map((position) => {
       position.y -= 0.06;
       const tint = new THREE.Color().setHSL(0.07, 0.22, this.rng.range(0.78, 1));
       return { position, scale: this.rng.range(0.7, 1.6), tint };
@@ -377,7 +377,7 @@ export class Vegetation {
     const placements = [];
     const tint = new THREE.Color();
     for (let i = 0; i < CONFIG.world.grassTuftCount; i++) {
-      const position = this.scatter(8.9, 46);
+      const position = this.scatter(11.9, 49);
       position.y -= 0.05;
       tint.setHSL(0.27 + this.rng.range(-0.06, 0.05), this.rng.range(0.2, 0.42), this.rng.range(0.66, 1.05));
       placements.push({ position, scale: this.rng.range(0.7, 1.6), tint: tint.clone() });

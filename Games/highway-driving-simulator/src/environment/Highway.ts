@@ -6,8 +6,8 @@ import { buildRibbon, flatMaterial, paintGeometry } from '../utils/geometry';
 
 /**
  * Everything that makes the spline look and behave like a highway:
- * asphalt ribbon, shoulder apron, painted markings (yellow centre line,
- * white edge lines + lane dashes — as in reference image 2), metal
+ * asphalt ribbon, shoulder apron, painted markings (white edge lines +
+ * dashed white lane lines between the five same-direction lanes), metal
  * guardrails with posts and reflectors, chevron signs, and the static
  * Rapier colliders for the road surface and guardrails.
  */
@@ -49,11 +49,16 @@ export class Highway {
 
   private buildAsphalt(): THREE.Mesh {
     const half = CONFIG.road.width / 2;
-    // Slight crown: centre a touch higher than the edges.
+    // Slight crown: centre a touch higher than the edges, sampled at
+    // every lane boundary/centre so the wide ribbon stays smooth.
+    const columns: number[] = [];
+    for (let x = -half; x <= half + 0.01; x += CONFIG.road.laneWidth / 2) {
+      columns.push(Math.min(x, half));
+    }
     const geometry = buildRibbon(
       this.spline.samples,
-      [-half, -half / 2, 0, half / 2, half],
-      (col) => (col === 2 ? 0.035 : col === 1 || col === 3 ? 0.02 : 0),
+      columns,
+      (col) => 0.035 * (1 - Math.pow(columns[col] / half, 2)),
     );
     const material = new THREE.MeshStandardMaterial({
       // Explicit dark-grey asphalt: no vertex colours on this mesh, so the
@@ -76,11 +81,11 @@ export class Highway {
   private buildMarkings(): THREE.Group {
     const group = new THREE.Group();
     const half = CONFIG.road.width / 2;
+    // Solid white edge lines only — one carriageway, so no yellow
+    // centre line and no median. Lane separation is the dashes below.
     const strips: { offsets: [number, number]; colour: number }[] = [
       { offsets: [half - 0.44, half - 0.2], colour: PALETTE.lineWhite },
       { offsets: [-(half - 0.2), -(half - 0.44)], colour: PALETTE.lineWhite },
-      { offsets: [0.1, 0.3], colour: PALETTE.lineYellow },
-      { offsets: [-0.3, -0.1], colour: PALETTE.lineYellow },
     ];
     for (const strip of strips) {
       const geometry = buildRibbon(this.spline.samples, strip.offsets, 0.05);
@@ -106,11 +111,17 @@ export class Highway {
     const dashGeometry = new THREE.BoxGeometry(0.16, 0.02, 3);
     paintGeometry(dashGeometry, PALETTE.lineWhite);
     const spacing = 9;
-    const perSide = Math.floor(this.spline.length / spacing);
+    const perLine = Math.floor(this.spline.length / spacing);
+    // Dashed white lines on every lane boundary (4 lines for 5 lanes).
+    const half = CONFIG.road.width / 2;
+    const boundaries: number[] = [];
+    for (let i = 1; i < CONFIG.road.laneCount; i++) {
+      boundaries.push(-half + i * CONFIG.road.laneWidth);
+    }
     const mesh = new THREE.InstancedMesh(
       dashGeometry,
       flatMaterial({ roughness: 0.55, emissive: PALETTE.lineWhite, emissiveIntensity: 0.14 }),
-      perSide * 2,
+      perLine * boundaries.length,
     );
     const out = {
       position: new THREE.Vector3(),
@@ -123,9 +134,9 @@ export class Highway {
     const up = new THREE.Vector3(0, 1, 0);
     const scale = new THREE.Vector3(1, 1, 1);
     let index = 0;
-    for (const side of [1, -1]) {
-      for (let i = 0; i < perSide; i++) {
-        this.spline.sampleAt(i * spacing, side * CONFIG.road.laneDashOffset, out);
+    for (const boundary of boundaries) {
+      for (let i = 0; i < perLine; i++) {
+        this.spline.sampleAt(i * spacing, boundary, out);
         out.position.y += 0.055;
         quaternion.setFromAxisAngle(up, out.yaw);
         matrix.compose(out.position, quaternion, scale);
@@ -246,7 +257,7 @@ export class Highway {
     };
 
     const addSign = (distance: number, side: number, texture: THREE.Texture, w: number, h: number) => {
-      this.spline.sampleAt(distance, side * 8.4, out);
+      this.spline.sampleAt(distance, side * (CONFIG.road.guardrailOffset + 2), out);
       const sign = new THREE.Group();
       const post = new THREE.Mesh(postGeometry, postMaterial);
       post.position.y = 1.1;
@@ -259,9 +270,9 @@ export class Highway {
       board.castShadow = true;
       sign.add(post, board);
       sign.position.copy(out.position);
-      // Face oncoming traffic (drivers travel along +tangent on the right,
-      // -tangent on the left in this two-way layout; face the nearer lane).
-      sign.rotation.y = out.yaw + (side < 0 ? Math.PI : 0);
+      // All traffic travels along +tangent, so every sign faces back
+      // toward approaching drivers, whichever side it stands on.
+      sign.rotation.y = out.yaw + Math.PI;
       group.add(sign);
     };
 
@@ -384,16 +395,17 @@ function makeAsphaltTexture(): THREE.CanvasTexture {
     }
     ctx.stroke();
   }
-  // Tyre-polish darkening where wheels run (lane centres at u .125/.375/.625/.875).
-  for (const centre of [0.125, 0.375, 0.625, 0.875]) {
-    for (const wheel of [-0.065, 0.065]) {
+  // Tyre-polish darkening where wheels run (five lane centres at
+  // u .1/.3/.5/.7/.9 across the 18 m carriageway).
+  for (const centre of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    for (const wheel of [-0.044, 0.044]) {
       const x = centre + wheel;
-      const gradient = ctx.createLinearGradient(size * (x - 0.032), 0, size * (x + 0.032), 0);
+      const gradient = ctx.createLinearGradient(size * (x - 0.021), 0, size * (x + 0.021), 0);
       gradient.addColorStop(0, 'rgba(0,0,0,0)');
       gradient.addColorStop(0.5, 'rgba(0,0,0,0.20)');
       gradient.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = gradient;
-      ctx.fillRect(size * (x - 0.032), 0, size * 0.064, size);
+      ctx.fillRect(size * (x - 0.021), 0, size * 0.042, size);
     }
   }
   const texture = new THREE.CanvasTexture(canvas);

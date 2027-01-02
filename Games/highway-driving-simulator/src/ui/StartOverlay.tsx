@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { CONFIG } from '../game/config';
 import type { ControlSettings } from '../input/controlSettings';
 import { SettingsPanel } from './SettingsPanel';
-import type { GyroStatus } from './useGyroSteering';
 
 interface Props {
   loading: boolean;
@@ -10,10 +9,6 @@ interface Props {
   touchEnabled: boolean;
   settings: ControlSettings;
   onSettingsChange: (settings: ControlSettings) => void;
-  gyroStatus: GyroStatus;
-  gyroNeedsPermission: boolean;
-  onRequestGyroPermission: () => Promise<boolean>;
-  onCalibrateGyro: () => Promise<number | null>;
   onStart: () => void;
   onMainMenu: () => void;
   onResetToRoad: () => void;
@@ -26,10 +21,6 @@ export function StartOverlay({
   touchEnabled,
   settings,
   onSettingsChange,
-  gyroStatus,
-  gyroNeedsPermission,
-  onRequestGyroPermission,
-  onCalibrateGyro,
   onStart,
   onMainMenu,
   onResetToRoad,
@@ -48,11 +39,7 @@ export function StartOverlay({
         {!showSettings &&
           (touchEnabled ? (
             <ul className="controls-list">
-              <li>
-                {settings.steering === 'wheel' && 'Drag the wheel to steer'}
-                {settings.steering === 'buttons' && 'Hold ◀ ▶ to steer'}
-                {settings.steering === 'gyro' && 'Tilt your phone to steer'}
-              </li>
+              <li>Hold ◀ ▶ to steer — weave through five lanes of traffic</li>
               <li>Hold GAS to accelerate · BRAKE to slow / reverse</li>
               <li>HB = handbrake · ❚❚ pauses</li>
             </ul>
@@ -67,14 +54,7 @@ export function StartOverlay({
           ))}
 
         {showSettings && (
-          <SettingsPanel
-            settings={settings}
-            onChange={onSettingsChange}
-            gyroStatus={gyroStatus}
-            gyroNeedsPermission={gyroNeedsPermission}
-            onRequestGyroPermission={onRequestGyroPermission}
-            onCalibrateGyro={onCalibrateGyro}
-          />
+          <SettingsPanel settings={settings} onChange={onSettingsChange} />
         )}
 
         <div className="overlay-actions">

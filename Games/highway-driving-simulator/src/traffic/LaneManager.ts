@@ -4,17 +4,14 @@ import { CONFIG } from '../game/config';
  * Lane layout derived from the same road config the asphalt/markings are
  * built from, so traffic can never disagree with the painted road.
  *
- * The highway is 12 m wide with a double-yellow centre line and white lane
- * dashes at ±3 m: two 3 m lanes each way. The player starts at lateral
- * -1.5 facing along the spline, i.e. traffic travels on the right-hand
- * side (negative lateral) in the spline direction:
+ * One merged carriageway: FIVE lanes, all travelling in the same
+ * direction (No Hesi style — no opposing traffic, no central median).
+ * Lateral + = left, so lane 0 is the rightmost (slow) lane and lane 4
+ * the leftmost (fast) lane:
  *
- *   lateral  -6        -4.5        -3        -1.5         0
- *            edge |  SLOW lane  | dash |  FAST lane  | yellow centre
- *
- * Traffic uses only these two same-direction lanes (No Hesi style, no
- * oncoming traffic). The player remains free to use the full road width;
- * the existing boundary/game-over rules are unchanged.
+ *   lateral  -9    -7.2    -3.6      0      3.6     7.2     9
+ *            edge | lane 0 | lane 1 | lane 2 | lane 3 | lane 4 | edge
+ *                   slow  ------------------------------>  fast
  */
 export interface Lane {
   index: number;
@@ -22,28 +19,45 @@ export interface Lane {
   centre: number;
   /** Lane width in metres. */
   width: number;
-  /** True for the overtaking lane next to the centre line. */
-  fast: boolean;
+  /** Cruising-speed cap for this lane (m/s): the lane-speed gradient
+   *  that makes weaving/overtaking the game. */
+  speedCap: number;
 }
+
+/** Lane cruising caps, rightmost -> leftmost (m/s ≈ 77..122 km/h). */
+const LANE_SPEED_CAPS = [21.5, 23.5, 26, 29, 34];
 
 export class LaneManager {
   readonly lanes: Lane[];
   readonly laneWidth: number;
+  readonly laneCount: number;
 
   constructor() {
-    const half = CONFIG.road.width / 2; // 6
-    // Dash offset (±3) splits each direction into two equal lanes.
-    this.laneWidth = CONFIG.road.laneDashOffset; // 3
-    const slowCentre = -(half - this.laneWidth / 2); // -4.5, next to edge line
-    const fastCentre = -(this.laneWidth / 2); // -1.5, next to centre line
-    this.lanes = [
-      { index: 0, centre: slowCentre, width: this.laneWidth, fast: false },
-      { index: 1, centre: fastCentre, width: this.laneWidth, fast: true },
-    ];
+    this.laneCount = CONFIG.road.laneCount;
+    this.laneWidth = CONFIG.road.laneWidth;
+    const half = CONFIG.road.width / 2;
+    this.lanes = Array.from({ length: this.laneCount }, (_, index) => ({
+      index,
+      // Lane 0 centre sits half a lane in from the right edge.
+      centre: -half + this.laneWidth * (index + 0.5),
+      width: this.laneWidth,
+      speedCap: LANE_SPEED_CAPS[index] ?? Infinity,
+    }));
   }
 
   centreOf(laneIndex: number): number {
     return this.lanes[laneIndex].centre;
+  }
+
+  speedCapOf(laneIndex: number): number {
+    return this.lanes[laneIndex].speedCap;
+  }
+
+  /** Nearest lane index for a lateral offset (player reset-to-road). */
+  nearestLane(lateral: number): number {
+    const half = CONFIG.road.width / 2;
+    const index = Math.floor((lateral + half) / this.laneWidth);
+    return Math.min(this.laneCount - 1, Math.max(0, index));
   }
 
   /** Widest vehicle that fits a lane with a small safety margin each side. */
@@ -53,13 +67,11 @@ export class LaneManager {
 
   /**
    * Clamp a lateral offset so a vehicle of the given width stays fully on
-   * the asphalt on the traffic side (never through the guardrail, never
-   * across the centre line into oncoming lanes).
+   * the asphalt (never through either guardrail).
    */
   clampLateral(lateral: number, vehicleWidth: number): number {
     const halfRoad = CONFIG.road.width / 2;
-    const min = -halfRoad + vehicleWidth / 2 + 0.08;
-    const max = -vehicleWidth / 2 - 0.08;
-    return Math.min(max, Math.max(min, lateral));
+    const limit = halfRoad - vehicleWidth / 2 - 0.08;
+    return Math.min(limit, Math.max(-limit, lateral));
   }
 }

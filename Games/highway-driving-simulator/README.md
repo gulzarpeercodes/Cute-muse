@@ -13,7 +13,8 @@ Rapier.js (physics) · React (menus/HUD)
 - A long, smooth, curved highway (a closed loop of roughly 3.0 km, so you can
   drive forever) built from a spline, with:
   - asphalt with a speckled texture and tyre-polish bands
-  - double yellow centre line, white edge lines and lane dashes
+  - five same-direction lanes (one 18 m carriageway, no median),
+    white edge lines and dashed white lane lines
   - metal guardrails with posts and red/white reflectors
   - chevron curve signs and speed-limit signs
 - Faceted low-poly environment: grey/tan mountains with pale peaks, rolling
@@ -54,9 +55,12 @@ discs/calipers).
 
 ## Milestone 02 — AI traffic
 
-Endless same-direction traffic on the player's side of the highway (the two
-right-hand lanes: slow lane by the edge line, fast lane by the double-yellow
-centre line — no oncoming traffic):
+Endless traffic across all five same-direction lanes of the merged
+carriageway (lane 0 rightmost/slow … lane 4 leftmost/fast — no oncoming
+traffic, no central median). A lane-speed gradient (cruising caps rise
+from ~77 km/h on the right to ~122 km/h on the left) plus per-type target
+speeds make weaving and overtaking the game; buses/trucks stay in the two
+rightmost lanes, sports cars favour the left:
 
 - **Seven vehicle types** — sedans, sports cars, hatchbacks, SUVs, pickup
   trucks, buses and heavy trucks — each with its own dimensions, colours,
@@ -66,13 +70,13 @@ centre line — no oncoming traffic):
 - **Lane-based AI** in road space (spline arc-length + lateral offset, so
   curves just work): per-vehicle target speeds, car-following with realistic
   gaps, smooth acceleration/braking (brake lights brighten), and occasional
-  gradual lane changes with indicators, only when the target lane is clear
-  for the whole manoeuvre. Wide vehicles (bus/truck) stay in the slow lane.
+  gradual adjacent-lane changes with indicators, only when the target
+  lane is clear for the whole manoeuvre.
   Traffic also brakes for a slower player ahead, so crashes are avoidable.
 - **Endless generation:** vehicles spawn 420–640 m ahead (beyond clear view,
   no pop-in, never in the player's face) in collision-free slots and despawn
   far behind. Density is configurable in `src/game/config.ts`
-  (`traffic.density`: `'easy'` 10 / `'medium'` 20 / `'hard'` 28 vehicles) —
+  (`traffic.density`: `'easy'` 14 / `'medium'` 26 / `'hard'` 38 vehicles) —
   a future difficulty menu only has to set that value.
 - **Collision:** hitting a traffic vehicle (oriented-box test using real
   vehicle dimensions, slightly forgiving) ends the run through the existing
@@ -216,7 +220,7 @@ generated from a seeded RNG, so it looks identical on every load.
 - **Multiplayer:** simulation state lives in `GameState` as plain data,
   separate from rendering; input is normalised into axes in `InputManager`,
   so remote players' inputs/state can drive additional cars the same way.
-- **Mobile:** done — touch/gyro controls feed the same `DriveInput`
+- **Mobile:** done — touch controls feed the same `DriveInput`
   (see below).
 
 ## Mobile controls
@@ -225,17 +229,9 @@ Fully playable on mobile browsers; PC keyboard controls are unchanged.
 Touch devices (coarse-pointer detection, not user-agent) automatically get
 on-screen controls; Settings (menu or pause) can force them On/Off.
 
-- **Three steering methods** (choice + gyro tuning persist in
-  localStorage). **Tilt (gyro) is the default** for new mobile players:
-  true wheel-roll is extracted from the gravity direction (accurate in
-  both landscape rotations at any recline, unlike raw beta/gamma), with
-  spike-rejecting smoothing, a fine-control response curve, sensitivity
-  and dead-zone sliders, averaged centre calibration, invert option, an
-  on-screen tilt indicator, iOS motion-permission request (also asked
-  from the Start tap), and automatic fallback to buttons when no sensor
-  is available. Alternatives: a draggable virtual steering wheel (smooth
-  return to centre) and hold-to-steer left/right buttons (ramped,
-  analog feel).
+- **Steering buttons:** large hold-to-steer ◀ ▶ buttons with an analog
+  ramp in and a smooth return to centre on release. (Tilt/gyro and the
+  virtual wheel were removed — buttons are the mobile steering method.)
 - **Pedals:** large GAS / BRAKE buttons plus a handbrake button, all
   multitouch (Pointer Events with per-control pointer tracking) so
   steering and pedals work simultaneously; releasing stops input

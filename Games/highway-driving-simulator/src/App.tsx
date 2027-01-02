@@ -5,7 +5,6 @@ import { Hud } from './ui/Hud';
 import { StartOverlay } from './ui/StartOverlay';
 import { GameOverOverlay } from './ui/GameOverOverlay';
 import { TouchControls } from './ui/TouchControls';
-import { useGyroSteering } from './ui/useGyroSteering';
 import {
   loadControlSettings,
   saveControlSettings,
@@ -56,7 +55,6 @@ export default function App() {
     (settings.touchMode === 'auto' && coarsePointer);
 
   const getInput = useCallback(() => gameRef.current?.input ?? null, []);
-  const gyro = useGyroSteering(settings, getInput);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -80,22 +78,8 @@ export default function App() {
   };
   const handleStart = useCallback(() => {
     blurActive();
-    // Tilt is the primary mobile steering: on iOS ask for motion
-    // permission from this tap so first-time players get gyro straight
-    // away instead of silently landing on the button fallback.
-    if (
-      touchEnabled &&
-      settings.steering === 'gyro' &&
-      gyro.needsPermission &&
-      gyro.status === 'permission-needed'
-    ) {
-      void gyro.requestPermission().then(() => {
-        gameRef.current?.startDriving();
-      });
-      return;
-    }
     gameRef.current?.startDriving();
-  }, [touchEnabled, settings.steering, gyro]);
+  }, []);
   const handleRestart = useCallback(() => {
     blurActive();
     gameRef.current?.restart();
@@ -119,8 +103,6 @@ export default function App() {
       {(hud.phase === 'driving' || hud.phase === 'gameover') && <Hud hud={hud} />}
       {touchEnabled && hud.phase === 'driving' && (
         <TouchControls
-          settings={settings}
-          gyroStatus={gyro.status}
           getInput={getInput}
           onPause={handlePause}
           onCamera={handleCamera}
@@ -136,10 +118,6 @@ export default function App() {
           touchEnabled={touchEnabled}
           settings={settings}
           onSettingsChange={setSettings}
-          gyroStatus={gyro.status}
-          gyroNeedsPermission={gyro.needsPermission}
-          onRequestGyroPermission={gyro.requestPermission}
-          onCalibrateGyro={gyro.calibrate}
           onStart={handleStart}
           onMainMenu={handleMainMenu}
           onResetToRoad={handleResetToRoad}

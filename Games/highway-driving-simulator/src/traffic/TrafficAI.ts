@@ -96,6 +96,18 @@ export class TrafficAI {
     );
   }
 
+  /**
+   * Lane discipline on the five-lane carriageway (lane 0 = rightmost/
+   * slow, lane 4 = leftmost/fast):
+   *  - overtake one lane LEFT when stuck behind a slower leader, or when
+   *    this lane's speed cap is holding the vehicle well below target;
+   *  - drift one lane RIGHT when the road ahead is clear and the lane to
+   *    the right can still accommodate the vehicle's target speed;
+   *  - rare unprovoked adjacent change for variety.
+   * Buses/trucks (wide) only ever use the two rightmost lanes.
+   * Changes are always to an adjacent lane and gap-checked for the
+   * whole manoeuvre.
+   */
   private maybeChangeLane(
     vehicle: TrafficVehicle,
     leader: Leader | null,
@@ -103,24 +115,38 @@ export class TrafficAI {
     player: PlayerTrafficInfo,
     dt: number,
   ): void {
-    if (vehicle.changingLane || vehicle.spec.wide) return;
+    if (vehicle.changingLane) return;
     if (vehicle.laneChangeCooldown > 0) return;
-    const inSlowLane = vehicle.lane === 0;
-    // Overtake: stuck behind something notably slower than our target.
-    const wantsOvertake =
-      inSlowLane && leader !== null && !leader.isPlayer &&
+    const maxLane = vehicle.spec.wide ? 1 : this.lanes.laneCount - 1;
+    const lane = vehicle.lane;
+    const clearAhead =
+      leader === null || leader.gap > this.desiredGap(vehicle.speed) + 30;
+
+    const stuckBehind =
+      leader !== null && !leader.isPlayer &&
       vehicle.targetSpeed > leader.speed + 3 &&
       leader.gap < this.desiredGap(vehicle.speed) + 14;
-    // Cruise back to the slow lane when the fast lane is clear ahead,
-    // with a small random element so traffic doesn't move in lockstep.
-    const wantsReturn =
-      !inSlowLane && (leader === null || leader.gap > this.desiredGap(vehicle.speed) + 30) &&
-      Math.random() < dt * 0.05;
-    // Occasional unprovoked lane change for variety (rare).
-    const wantsWander = Math.random() < dt * 0.008;
+    const capHoldingBack =
+      this.lanes.speedCapOf(lane) < vehicle.targetSpeed - 1.5 && clearAhead;
+    const wantsLeft = lane < maxLane && (stuckBehind || capHoldingBack);
 
-    if (!wantsOvertake && !wantsReturn && !wantsWander) return;
-    const targetLane = inSlowLane ? 1 : 0;
+    const rightCapOk =
+      lane > 0 && vehicle.targetSpeed <= this.lanes.speedCapOf(lane - 1) + 1;
+    const wantsRight =
+      lane > 0 && rightCapOk && clearAhead && Math.random() < dt * 0.04;
+
+    const wantsWander = Math.random() < dt * 0.006;
+
+    let targetLane: number | null = null;
+    if (wantsLeft) targetLane = lane + 1;
+    else if (wantsRight) targetLane = lane - 1;
+    else if (wantsWander) {
+      const options = [lane - 1, lane + 1].filter((l) => l >= 0 && l <= maxLane);
+      if (options.length > 0) {
+        targetLane = options[Math.floor(Math.random() * options.length)];
+      }
+    }
+    if (targetLane === null) return;
     if (!this.laneChangeSafe(vehicle, targetLane, vehicles, player)) {
       vehicle.laneChangeCooldown = 2.5; // try again soon, don't spam checks
       return;
@@ -135,9 +161,10 @@ export class TrafficAI {
       if (!vehicle.active) continue;
       const leader = this.findLeader(vehicle, vehicles, player);
 
-      // Lane speed discipline: slow lane caps cruising speed, so the fast
-      // lane genuinely flows faster and overtaking makes sense.
-      const laneCap = vehicle.lane === 0 ? 24.5 : Infinity;
+      // Lane speed discipline: each lane caps cruising speed (right
+      // slow, left fast), so flow genuinely speeds up to the left and
+      // weaving between lanes is how the player makes progress.
+      const laneCap = this.lanes.speedCapOf(vehicle.lane);
       let desiredSpeed = Math.min(vehicle.targetSpeed, laneCap);
 
       if (leader) {
