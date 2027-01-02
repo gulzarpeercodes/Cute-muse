@@ -44,6 +44,8 @@ export default function App() {
       hard: { score: 0, distanceM: 0 },
     },
     newBest: false,
+    contactId: 0,
+    contactSeverity: null,
   });
   const [settings, setSettings] = useState<ControlSettings>(loadControlSettings);
   const [coarsePointer, setCoarsePointer] = useState(isCoarsePointer);

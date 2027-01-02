@@ -17,8 +17,20 @@ import { flatMaterial, mergePainted } from '../utils/geometry';
  * gives the same grounded look at a fraction of the GPU cost, which matters
  * for phone browsers later.
  */
+export interface MountainPlacement {
+  x: number;
+  z: number;
+  /** Horizontal footprint radius incl. variant extent + jitter (m). */
+  footprintRadius: number;
+  /** Clearance from footprint edge to road centre line (m). */
+  clearance: number;
+  distant: boolean;
+}
+
 export class Terrain {
   readonly group = new THREE.Group();
+  /** Every mountain placed, for road-clearance audit tests. */
+  readonly mountainPlacements: MountainPlacement[] = [];
   private readonly noise = new ValueNoise2D(90210);
   private readonly colourNoise = new ValueNoise2D(5150);
 
@@ -49,7 +61,7 @@ export class Terrain {
     // is wide, so without this, big grass triangles sliced across the
     // asphalt and the road looked green. The shoulder apron mesh covers
     // the seam; terrain rises back to natural height beyond it.
-    const corridor = smoothstep(CONFIG.road.width / 2 + 3.5, CONFIG.road.width / 2 + 20, distToRoad);
+    const corridor = smoothstep(CONFIG.road.width / 2 + 5, CONFIG.road.width / 2 + 30, distToRoad);
     const belowRoad = roadY - 0.85;
     return belowRoad + (natural - belowRoad) * corridor;
   }
@@ -152,6 +164,14 @@ export class Terrain {
     const material = flatMaterial({ roughness: 1 });
 
     const variants = [0, 1, 2, 3, 4].map((v) => makeMountainGeometry(v, rng));
+    // Max horizontal extent of each variant in unit space (peak offset
+    // + radius + jitter). The old placement ignored this AND the scale
+    // factors: a mountain "255 m from the road" could have a 300 m+
+    // footprint, and on the inside of the closed loop another road
+    // section passes far closer than the section it was offset from —
+    // so mountains landed directly over the highway. Every placement
+    // is now validated against the nearest point on the FULL spline.
+    const variantExtent = [1.18, 1.12, 1.17, 1.27, 1.52];
     const count = CONFIG.world.mountainCount;
     const perVariant = variants.map((_, v) =>
       Math.floor(count / variants.length) + (v < count % variants.length ? 1 : 0));
@@ -169,17 +189,71 @@ export class Terrain {
     const position = new THREE.Vector3();
     const tint = new THREE.Color();
 
+    /**
+     * Road exclusion zone: guarantee `footprint + clearance` metres
+     * between the mountain centre and the nearest point of ANY road
+     * section. Offenders are pushed directly away from the road (and,
+     * if that still cannot fit, shrunk) rather than hidden — scenery
+     * richness is preserved, geometry just never intersects the road.
+     * Returns the (possibly reduced) base radius actually used.
+     */
+    const enforceClearance = (
+      pos: THREE.Vector3,
+      baseRadius: number,
+      extent: number,
+      scaleFactor: number,
+      clearance: number,
+    ): number => {
+      let base = baseRadius;
+      for (let iter = 0; iter < 12; iter++) {
+        const footprint = extent * base * scaleFactor;
+        const near = this.spline.nearestRoadPointXZ(pos.x, pos.z);
+        const required = footprint + clearance;
+        if (near.distance >= required) return base;
+        // Push away from the nearest road point by the shortfall.
+        let dx = pos.x - near.x;
+        let dz = pos.z - near.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.001) {
+          dx = pos.x;
+          dz = pos.z;
+        } else {
+          dx /= len;
+          dz /= len;
+        }
+        const push = required - near.distance + 4;
+        pos.x += dx * push;
+        pos.z += dz * push;
+        // If we have pushed a long way and still cannot fit (inside
+        // the loop, where road surrounds the candidate), shrink the
+        // mountain to fit the space that actually exists.
+        if (iter >= 5) {
+          const after = this.spline.nearestRoadPointXZ(pos.x, pos.z);
+          const maxBase = (after.distance - clearance) / (extent * scaleFactor);
+          if (maxBase < base) base = Math.max(42, maxBase);
+        }
+      }
+      return base;
+    };
+
     let placed = 0;
     variants.forEach((geometry, v) => {
       const mesh = new THREE.InstancedMesh(geometry, material, perVariant[v]);
       for (let i = 0; i < perVariant[v]; i++, placed++) {
-        // Flank the highway at a safe distance so bases never loom over it.
         const distance = (placed / count) * this.spline.length + rng.range(-40, 40);
         const side = placed % 2 === 0 ? 1 : -1;
-        const offset = side * rng.range(255, 420);
+        const offset = side * rng.range(300, 460);
         this.spline.sampleAt(distance, offset, out);
         position.copy(out.position);
-        const baseRadius = 70 + Math.pow(rng.next(), 1.5) * 150;
+        let baseRadius = 70 + Math.pow(rng.next(), 1.5) * 150;
+        const scaleX = rng.range(0.9, 1.3);
+        const scaleZ = rng.range(0.8, 1.1);
+        const scaleFactor = Math.max(scaleX, scaleZ);
+        // >= 55 m between footprint edge and road centre line
+        // (~46 m beyond the asphalt edge): mountains flank, never loom.
+        baseRadius = enforceClearance(
+          position, baseRadius, variantExtent[v], scaleFactor, 55,
+        );
         // Sink the base below the lowest ground under its edge: no floating.
         let groundY = this.heightAt(position.x, position.z);
         for (let k = 0; k < 8; k++) {
@@ -191,14 +265,19 @@ export class Terrain {
         }
         position.y = groundY - rng.range(30, 50);
         const height = baseRadius * rng.range(0.95, 1.8);
-        scale.set(baseRadius * rng.range(0.9, 1.3), height, baseRadius * rng.range(0.8, 1.1));
+        scale.set(baseRadius * scaleX, height, baseRadius * scaleZ);
         euler.set(0, rng.range(0, Math.PI * 2), 0);
         quaternion.setFromEuler(euler);
         matrix.compose(position, quaternion, scale);
         mesh.setMatrixAt(i, matrix);
-        // Muted tint variation — near-white tints washed the old cones out.
         tint.setHSL(rng.range(0.05, 0.1), rng.range(0.04, 0.12), rng.range(0.5, 0.68));
         mesh.setColorAt(i, tint);
+        const footprint = variantExtent[v] * baseRadius * scaleFactor;
+        this.mountainPlacements.push({
+          x: position.x, z: position.z, footprintRadius: footprint,
+          clearance: this.spline.nearestRoadPointXZ(position.x, position.z).distance - footprint,
+          distant: false,
+        });
       }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -207,13 +286,16 @@ export class Terrain {
     });
 
     // Distant range: big, pale, blue-grey silhouettes on the horizon.
+    // Same exclusion validation — the old ring (780-1020 m, footprint
+    // up to ~510 m) could reach back over the road on the far side.
     const farCount = 26;
     const far = new THREE.InstancedMesh(variants[4], material, farCount);
     for (let i = 0; i < farCount; i++) {
       const angle = (i / farCount) * Math.PI * 2 + rng.range(-0.08, 0.08);
-      const radius = rng.range(780, 1020);
+      const radius = rng.range(880, 1080);
       position.set(Math.cos(angle) * radius, -60, Math.sin(angle) * radius);
-      const baseRadius = rng.range(220, 340);
+      let baseRadius = rng.range(210, 320);
+      baseRadius = enforceClearance(position, baseRadius, variantExtent[4], 1.0, 70);
       scale.set(baseRadius, baseRadius * rng.range(1.0, 1.45), baseRadius * 0.9);
       euler.set(0, rng.range(0, Math.PI * 2), 0);
       quaternion.setFromEuler(euler);
@@ -221,6 +303,12 @@ export class Terrain {
       far.setMatrixAt(i, matrix);
       tint.setHSL(0.58, rng.range(0.12, 0.2), rng.range(0.52, 0.64));
       far.setColorAt(i, tint);
+      const footprint = variantExtent[4] * baseRadius;
+      this.mountainPlacements.push({
+        x: position.x, z: position.z, footprintRadius: footprint,
+        clearance: this.spline.nearestRoadPointXZ(position.x, position.z).distance - footprint,
+        distant: true,
+      });
     }
     far.instanceMatrix.needsUpdate = true;
     if (far.instanceColor) far.instanceColor.needsUpdate = true;

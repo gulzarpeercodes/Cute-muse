@@ -84,6 +84,12 @@ export class NearMissSystem {
     this.tracks.clear();
   }
 
+  /** Moderate contact breaks the combo chain (count/best preserved). */
+  resetCombo(): void {
+    this.combo = 0;
+    this.comboTimer = 0;
+  }
+
   /** Current combo multiplier (decays to 0 when the window lapses). */
   get currentCombo(): number {
     return this.comboTimer > 0 ? this.combo : 0;

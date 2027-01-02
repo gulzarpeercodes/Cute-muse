@@ -6,7 +6,7 @@ import { DriveInput } from '../input/InputManager';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { RoadSpline } from '../environment/RoadSpline';
 import { CarModel } from './CarModel';
-import { clamp, dampFactor, lerp } from '../utils/math';
+import { angleDelta, clamp, dampFactor, lerp } from '../utils/math';
 
 /**
  * Arcade-but-weighty driving on top of a real Rapier rigid body.
@@ -33,6 +33,15 @@ export class VehicleController {
   controlsEnabled = true;
   private roll = 0;
   private pitch = 0;
+  /** Smoothed normalised steering input (-1..1), progressive. */
+  private smoothedSteerInput = 0;
+  /** Visual suspension settle offset (m), body only. */
+  private suspensionY = 0;
+  private suspensionVel = 0;
+  /** Impact response: decaying lateral push + yaw wobble (physics-side,
+   *  single authority — visual model never moves the car). */
+  private impactLateralVel = 0;
+  private impactYawVel = 0;
   private slideOffset = 0;
   private lastSpeed = 0;
   private readonly tmpSample = {
@@ -100,6 +109,11 @@ export class VehicleController {
     this.smoothedThrottle = 0;
     this.smoothedBrake = 0;
     this.smoothedYawRate = 0;
+    this.smoothedSteerInput = 0;
+    this.impactLateralVel = 0;
+    this.impactYawVel = 0;
+    this.roll = 0;
+    this.pitch = 0;
 
     const pos = this.tmpSample.position.clone();
     pos.y += 0.56;
@@ -128,18 +142,51 @@ export class VehicleController {
     this.smoothedBrake += clamp(input.brake - this.smoothedBrake, -pedalRate * 1.8, pedalRate * 1.8);
     const speedRatio = clamp(Math.abs(speed) / car.maxSpeedMs, 0, 1);
 
-    // --- Steering: lots of lock when slow, tightens up at highway speed.
-    const lock = lerp(car.steerLockLowSpeed, car.steerLockHighSpeed, speedRatio);
-    const steerTarget = input.steer * lock;
-    const steerRate = (input.steer !== 0 ? 3.2 : 4.8) * lerp(1, 0.55, speedRatio);
-    const steerDelta = clamp(steerTarget - state.steering, -steerRate * dt, steerRate * dt);
-    state.steering += steerDelta;
+    // --- Steering: progressive, speed-sensitive, never snapping.
+    // Root cause of the old stiffness: steer angle slewed at 3.2 rad/s
+    // toward a lock that shrinks to 0.105 rad at speed, so full lock
+    // arrived in ~0.03 s at highway pace (and returned in ~0.02 s) —
+    // binary keyboard input became an instant direction change.
+    // Now the normalised input itself ramps (attack ~0.45 s to full,
+    // faster return, reversal must travel through centre), a
+    // progressive curve gives fine control near centre, and the lock
+    // tightens smoothly with speed. Touch buttons feed the same path.
+    const reversing = Math.sign(input.steer) !== 0 &&
+      Math.sign(input.steer) !== Math.sign(this.smoothedSteerInput) &&
+      Math.abs(this.smoothedSteerInput) > 0.05;
+    const attackRate = lerp(3.6, 3.1, speedRatio);   // /s to full input
+    const returnRate = 4.2;                            // /s back to centre
+    const steerInputRate = input.steer === 0
+      ? returnRate
+      : reversing ? attackRate * 1.25 : attackRate;
+    this.smoothedSteerInput += clamp(
+      input.steer - this.smoothedSteerInput,
+      -steerInputRate * dt,
+      steerInputRate * dt,
+    );
+    // Progressive curve: gentle near centre, full authority at full lock.
+    const progressive =
+      Math.sign(this.smoothedSteerInput) *
+      Math.pow(Math.abs(this.smoothedSteerInput), 1.18);
+    const lock = lerp(
+      car.steerLockLowSpeed,
+      car.steerLockHighSpeed,
+      Math.pow(speedRatio, 0.65),
+    );
+    const steerTarget = progressive * lock;
+    // Angle slew as a second guard: direction can never flip instantly.
+    const steerAngleRate = lerp(2.4, 1.15, speedRatio);
+    state.steering += clamp(
+      steerTarget - state.steering,
+      -steerAngleRate * dt,
+      steerAngleRate * dt,
+    );
 
     // --- Longitudinal dynamics: engine curve, brakes, drag, handbrake.
     let accel = 0;
     if (this.smoothedThrottle > 0.01) {
       // Strong launch that tapers towards top speed.
-      accel += car.engineAccel * this.smoothedThrottle * Math.pow(1 - clamp(speed / car.maxSpeedMs, 0, 1), 0.45);
+      accel += car.engineAccel * this.smoothedThrottle * Math.pow(1 - clamp(speed / car.maxSpeedMs, 0, 1), 0.5);
       if (speed < 0) accel += car.brakeDecel * 0.7; // throttle also stops reversing
     }
     if (this.smoothedBrake > 0.01) {
@@ -170,9 +217,11 @@ export class VehicleController {
 
     // --- Heading from the bicycle model (tan(steer) / wheelbase * speed),
     // smoothed so direction changes never snap.
-    // Cap yaw rate by available tyre grip (~13.5 m/s^2 lateral, arcade sports-car grip): without
-    // this the bicycle model spins the car like a top at highway speed.
-    const gripYawCap = 13.5 / Math.max(Math.abs(state.speedMs), 1);
+    // Cap yaw rate by available tyre grip. The old 13.5 m/s^2 cap let
+    // the car change direction violently at speed; ~8.2-10 m/s^2 is
+    // planted sports-car grip — fast lane changes, no sideways snap.
+    const lateralGrip = lerp(10, 8.2, speedRatio) * (input.handbrake ? 1.35 : 1);
+    const gripYawCap = lateralGrip / Math.max(Math.abs(state.speedMs), 1);
     const yawRateTarget = clamp(
       (Math.tan(state.steering) / car.wheelBase) *
         state.speedMs *
@@ -180,13 +229,30 @@ export class VehicleController {
       -gripYawCap,
       gripYawCap,
     );
+    // Yaw inertia: heading builds and settles with weight instead of
+    // tracking the wheel instantly (lambda 9 felt nervous/stiff).
     this.smoothedYawRate = lerp(
       this.smoothedYawRate,
       yawRateTarget,
-      dampFactor(9, dt),
+      dampFactor(8, dt),
     );
-    const yawRate = this.smoothedYawRate;
+    const yawRate = this.smoothedYawRate + this.impactYawVel;
     state.yaw += yawRate * dt;
+    // Stability: heading never points absurdly across the road (rail
+    // grinding / repeated full-lock flips used to wind the nose
+    // around). Generous cap — lane changes use a few degrees — and
+    // the handbrake still allows deliberate rotation.
+    if (!input.handbrake && Math.abs(state.speedMs) > 6) {
+      const roadYaw = this.spline.samples[this.nearestIndex].yaw;
+      const dev = angleDelta(roadYaw, state.yaw);
+      const maxDev = 0.6;
+      if (Math.abs(dev) > maxDev) {
+        state.yaw = roadYaw + Math.sign(dev) * maxDev;
+        this.smoothedYawRate = Math.min(
+          Math.abs(this.smoothedYawRate), 0.05) * Math.sign(dev) * -1;
+      }
+    }
+    this.impactYawVel *= Math.exp(-3.2 * dt);
 
     // --- Ground detection + vertical velocity.
     // Root cause of the old "flying car": vertical velocity was overwritten
@@ -227,14 +293,18 @@ export class VehicleController {
       verticalSpeed = Math.min(verticalSpeed, slopeVy + 1.0);
       this.slopePitch = -Math.asin(clamp(sample.tangent.y, -1, 1)) * alignment;
     }
+    // Left vector for impact push-out (decays with tyre grip).
+    const leftX = forwardZ;
+    const leftZ = -forwardX;
     this.body.setLinvel(
       {
-        x: forwardX * state.speedMs,
+        x: forwardX * state.speedMs + leftX * this.impactLateralVel,
         y: verticalSpeed,
-        z: forwardZ * state.speedMs,
+        z: forwardZ * state.speedMs + leftZ * this.impactLateralVel,
       },
       true,
     );
+    this.impactLateralVel *= Math.exp(-3.4 * dt);
     const q = new THREE.Quaternion().setFromAxisAngle(
       new THREE.Vector3(0, 1, 0),
       state.yaw,
@@ -244,17 +314,58 @@ export class VehicleController {
 
     // --- Visual body motion targets (applied in syncMesh).
     const lateralAccel = yawRate * state.speedMs;
-    const rollTarget = clamp(lateralAccel * 0.0038, -0.065, 0.065);
+    // Weight transfer: body rolls out of the corner, pitches under
+    // braking/acceleration. Visual only — physics stays authoritative.
+    const rollTarget = clamp(lateralAccel * 0.0062, -0.085, 0.085);
     const longitudinalAccel = dt > 0 ? (state.speedMs - this.lastSpeed) / dt : 0;
-    const pitchTarget = clamp(-longitudinalAccel * 0.0032, -0.04, 0.05) + this.slopePitch;
-    this.roll = lerp(this.roll, rollTarget, dampFactor(7, dt));
-    this.pitch = lerp(this.pitch, pitchTarget, dampFactor(6, dt));
+    const pitchTarget = clamp(-longitudinalAccel * 0.0042, -0.05, 0.06) + this.slopePitch;
+    this.roll = lerp(this.roll, rollTarget, dampFactor(6, dt));
+    this.pitch = lerp(this.pitch, pitchTarget, dampFactor(5, dt));
+    // Suspension settle: a damped spring the body rides on, excited by
+    // longitudinal load changes; settles quickly, never bounces freely.
+    const suspensionTarget = clamp(-longitudinalAccel * 0.004, -0.035, 0.045);
+    const springAccel =
+      (suspensionTarget - this.suspensionY) * 90 - this.suspensionVel * 13;
+    this.suspensionVel += springAccel * dt;
+    this.suspensionY += this.suspensionVel * dt;
     const slideTarget =
       input.handbrake && Math.abs(state.speedMs) > 6
         ? input.steer * clamp(Math.abs(state.speedMs) / 34, 0, 1) * 0.22
         : 0;
     this.slideOffset = lerp(this.slideOffset, slideTarget, dampFactor(5, dt));
     this.lastSpeed = state.speedMs;
+  }
+
+  /**
+   * Traffic contact response (minor/moderate): scrub speed, push the
+   * car gently away from the other vehicle and add a brief stability
+   * wobble. Heavy impacts never reach here — Game ends the run.
+   * `pushLateral` is +1 to push left, -1 right (away from traffic).
+   */
+  applyImpact(options: {
+    severity: 'minor' | 'moderate';
+    closingSpeed: number;
+    trafficSpeed: number;
+    rearImpact: boolean;
+    pushLateral: number;
+  }): void {
+    const moderate = options.severity === 'moderate';
+    if (options.rearImpact) {
+      // Match the traffic's pace instead of ploughing through it.
+      const cap = options.trafficSpeed + (moderate ? 0.5 : 1.8);
+      if (this.state.speedMs > cap) this.state.speedMs = cap;
+    } else {
+      const scrub = moderate
+        ? Math.max(3.5, this.state.speedMs * 0.16)
+        : Math.max(1.2, this.state.speedMs * 0.05);
+      this.state.speedMs = Math.max(0, this.state.speedMs - scrub);
+    }
+    const push = (moderate ? 2.6 : 1.25) *
+      clamp(0.5 + options.closingSpeed * 0.12, 0.5, 1.4);
+    this.impactLateralVel += options.pushLateral * push;
+    this.impactYawVel += -options.pushLateral * (moderate ? 0.14 : 0.06);
+    // Suspension thump.
+    this.suspensionVel -= moderate ? 0.55 : 0.28;
   }
 
   /**
@@ -282,13 +393,28 @@ export class VehicleController {
     const absLateral = Math.abs(nearest.lateralOffset);
     // Escaped past the asphalt edge / guardrail line.
     if (absLateral > road.boundaryOffset) return true;
-    // Hard guardrail impact: at the rail and still moving into it fast.
-    // A gentle scrape (low lateral speed) just scrubs speed, as before.
+    // Hard guardrail impact. Contact uses the car's effective lateral
+    // extent at its heading angle (a yawed car touches the rail with
+    // its corner long before its centre reaches railContactOffset —
+    // centre-only checks let it grind along the rail forever), and
+    // severity is the velocity component pointing into the rail:
+    // a gentle scrape scrubs speed, driving into the rail ends the run.
+    const roadYaw = this.spline.samples[this.nearestIndex].yaw;
+    const yawDev = angleDelta(roadYaw, this.state.yaw);
+    const effectiveHalfWidth =
+      0.9 * Math.cos(yawDev) + 2.2 * Math.abs(Math.sin(yawDev));
+    const railInner = road.guardrailOffset - 0.3;
+    const touchingRail = absLateral + effectiveHalfWidth >= railInner - 0.05;
+    const side = Math.sign(nearest.lateralOffset) || 1;
+    const lateralInto = lateralVelocity * side;
+    const headingInto =
+      Math.sign(yawDev) === side
+        ? Math.abs(Math.sin(yawDev) * this.state.speedMs)
+        : 0;
     if (
-      absLateral > road.railContactOffset &&
-      Math.sign(lateralVelocity) === Math.sign(nearest.lateralOffset) &&
-      Math.abs(lateralVelocity) > road.crashLateralSpeed &&
-      Math.abs(this.state.speedMs) > 4
+      touchingRail &&
+      Math.abs(this.state.speedMs) > 4 &&
+      (lateralInto > road.crashLateralSpeed || headingInto > 11)
     ) {
       return true;
     }
@@ -333,6 +459,7 @@ export class VehicleController {
       this.state.steering,
       this.roll,
       this.pitch,
+      this.suspensionY,
     );
   }
 }

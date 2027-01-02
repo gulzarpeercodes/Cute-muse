@@ -391,11 +391,12 @@ export class CarModel {
   }
 
   /** Spin/steer wheels and apply subtle body roll & pitch. Called per frame. */
-  update(dt: number, speedMs: number, steering: number, roll: number, pitch: number): void {
+  update(dt: number, speedMs: number, steering: number, roll: number, pitch: number, bodyY = 0): void {
     this.wheelAngle += (speedMs / this.wheelRadius) * dt;
     for (const spin of this.wheelSpinGroups) spin.rotation.x = this.wheelAngle;
     for (const steer of this.frontSteerGroups) steer.rotation.y = steering;
     this.bodyGroup.rotation.z = roll;
     this.bodyGroup.rotation.x = pitch;
+    this.bodyGroup.position.y = bodyY;
   }
 }

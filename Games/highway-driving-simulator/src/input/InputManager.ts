@@ -25,8 +25,8 @@ export interface DriveInput {
 
 type SteerSource = 'none' | 'buttons';
 
-const BUTTON_RAMP_PER_SEC = 2.4; // 0 -> full lock in ~0.42 s
-const BUTTON_RETURN_PER_SEC = 3.6;
+const BUTTON_RAMP_PER_SEC = 3.4; // controller adds progressive smoothing
+const BUTTON_RETURN_PER_SEC = 4.6;
 
 export class InputManager {
   readonly input: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };

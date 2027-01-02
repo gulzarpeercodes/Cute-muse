@@ -272,6 +272,32 @@ on-screen controls; Settings (menu or pause) can force them On/Off.
 - All sources merge in `InputManager` into the same
   throttle/brake/steer/handbrake axes the vehicle controller consumes.
 
+## Gameplay refinement pass
+
+Game-feel pass over the existing systems (no new features):
+
+- **Camera:** closer, lower chase framing (5.2 m / 2.0 m) with capped
+  speed pullback/FOV widening, so the car stays a consistent size;
+  smooth frame-rate-independent follow, subtle accel/brake movement,
+  restrained high-speed micro-shake and impact shake.
+- **Scenery placement:** mountains, trees, rocks and signs are validated
+  against the nearest point on the *full* road loop (footprint-aware
+  exclusion zone) — geometry can no longer intersect the highway where
+  the loop curves back on itself.
+- **Handling:** progressive speed-sensitive steering (input ramp +
+  curve, lock tightening with speed), yaw inertia, planted grip cap,
+  weight-transfer body roll/pitch and suspension settle (visual only;
+  one physics authority).
+- **Collision severity:** traffic contact is classified minor /
+  moderate / heavy from closing speed, penetration and direction.
+  Scrapes scrub speed and wobble the car but the run continues;
+  heavy impacts (e.g. rear-ending at big closing speed) still end it.
+  Per-vehicle cooldowns, camera shake, HUD contact plate and
+  synthesised impact sound scale with severity.
+- **Traffic spacing:** spawn window caps, all-lane wall rejection,
+  staggered candidate scoring, AI anti-wall lane changes and
+  abreast-stagger speed offsets — same densities, better gaps.
+
 ## Suggested next milestone (Milestone 03)
 
 Difficulty menu is done (Easy/Medium/Hard with per-difficulty bests).

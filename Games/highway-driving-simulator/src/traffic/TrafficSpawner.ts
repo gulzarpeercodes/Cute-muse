@@ -59,17 +59,36 @@ export class TrafficSpawner {
       if (!clearOf(other.distance, other.lateral, other.length, other.width,
         this.settings.spawnGapMargin)) return false;
     }
-    // Anti-wall: never complete a solid wall of vehicles across the
-    // carriageway at one distance — hard density must stay weaveable,
-    // so a spawn that would put 4+ vehicles within a car-length band
-    // across lanes is rejected (at least one lane stays open).
-    let inBand = 0;
+    // Anti-wall / distribution: traffic must stay weaveable at speed.
+    //  - Never complete a wall: if every lane would have a vehicle
+    //    within a +/-17 m band, the spawn is rejected — there is
+    //    always a lane to aim for.
+    //  - Window cap: limit vehicles inside any +/-30 m slice so
+    //    clusters can't form artificial congestion (counts unchanged;
+    //    the same vehicles spread into platoons + open stretches).
+    const bandLanes = new Set<number>();
+    let inWindow = 0;
     for (const other of vehicles) {
       if (!other.active) continue;
       const delta = Math.abs(signedDelta(other.distance, distance, this.loopLength));
-      if (delta < (other.length + length) / 2 + 5) inBand++;
+      if (delta < 17 + (other.length + length) / 4) {
+        // Lane occupied by centre proximity (lane-changers count for
+        // the lane they are physically in).
+        let nearestLane = 0;
+        let nearestDist = Infinity;
+        for (let lane = 0; lane < this.lanes.laneCount; lane++) {
+          const d = Math.abs(other.lateral - this.lanes.centreOf(lane));
+          if (d < nearestDist) { nearestDist = d; nearestLane = lane; }
+        }
+        bandLanes.add(nearestLane);
+      }
+      if (delta < 30) inWindow++;
     }
-    if (inBand >= 4) return false;
+    bandLanes.add(lane);
+    if (bandLanes.size >= this.lanes.laneCount) return false;
+    const windowCap =
+      this.density === 'hard' ? 6 : this.density === 'medium' ? 5 : 4;
+    if (inWindow >= windowCap) return false;
     return clearOf(
       player.roadDistance, player.lateralOffset, player.length, player.width,
       CONFIG.traffic.minSpawnGapFromPlayer,
@@ -177,11 +196,31 @@ export class TrafficSpawner {
     const vehicle = this.pickType(vehicles);
     if (!vehicle) return false;
     const spec = vehicle.spec;
-    for (let attempt = 0; attempt < 10; attempt++) {
+    // Evaluate several candidate slots and take a good one rather
+    // than the first legal one: spacing gets deliberate variation —
+    // staggered gaps and open stretches instead of uniform clumps.
+    let best: { lane: number; distance: number; score: number } | null = null;
+    for (let attempt = 0; attempt < 14; attempt++) {
       const lane = this.pickLane(spec, vehicles);
       const ahead = aheadMin + Math.random() * (aheadMax - aheadMin);
       const distance = player.roadDistance + ahead;
       if (!this.slotFree(distance, lane, spec.length, spec.width, vehicles, player)) continue;
+      // Score: longitudinal breathing room to neighbours in this and
+      // adjacent lanes (capped), plus jitter so platoons still form
+      // sometimes and spacing never looks metronomic.
+      let nearest = 90;
+      for (const other of vehicles) {
+        if (!other.active) continue;
+        if (Math.abs(other.lateral - this.lanes.centreOf(lane)) > 7.4) continue;
+        const delta = Math.abs(signedDelta(other.distance, distance, this.loopLength));
+        if (delta < nearest) nearest = delta;
+      }
+      const score = Math.min(nearest, 90) + Math.random() * 55;
+      if (!best || score > best.score) best = { lane, distance, score };
+      if (attempt >= 5 && best.score > 105) break; // good enough
+    }
+    if (best) {
+      const { lane, distance } = best;
       const [minSpeed, maxSpeed] = spec.speedRange;
       // Continuously distributed target speed (never identical clones),
       // widened/narrowed by the density preset's speed spread.
@@ -195,7 +234,8 @@ export class TrafficSpawner {
       targetSpeed = Math.max(targetSpeed, Math.min(laneFloor, maxSpeed));
       const colour = spec.colours[Math.floor(Math.random() * spec.colours.length)];
       vehicle.activate(
-        distance % this.loopLength, lane, this.lanes, colour, targetSpeed,
+        ((distance % this.loopLength) + this.loopLength) % this.loopLength,
+        lane, this.lanes, colour, targetSpeed,
         this.rollPreferredLane(spec, targetSpeed),
       );
       return true;

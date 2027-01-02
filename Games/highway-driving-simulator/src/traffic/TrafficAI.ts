@@ -133,10 +133,27 @@ export class TrafficAI {
         return false;
       }
     }
-    return clear(
+    if (!clear(
       player.roadDistance, player.lateralOffset, player.length, player.width,
       Math.max(player.speedMs, 0), 20,
-    );
+    )) return false;
+    // Anti-wall: don't complete a five-abreast band. If every lane
+    // would be occupied within +/-13 m after this change, stay put —
+    // the player must always have a lane to aim for.
+    const occupied = new Set<number>([targetLane]);
+    for (const other of vehicles) {
+      if (other === vehicle || !other.active) continue;
+      if (Math.abs(signedDelta(other.distance, vehicle.distance, this.loopLength)) < 13) {
+        let nearestLane = 0;
+        let nearestDist = Infinity;
+        for (let lane = 0; lane < this.lanes.laneCount; lane++) {
+          const d = Math.abs(other.lateral - this.lanes.centreOf(lane));
+          if (d < nearestDist) { nearestDist = d; nearestLane = lane; }
+        }
+        occupied.add(nearestLane);
+      }
+    }
+    return occupied.size < this.lanes.laneCount;
   }
 
   /** Would moving right now just park us behind another slow vehicle? */

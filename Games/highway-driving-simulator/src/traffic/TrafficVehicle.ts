@@ -122,6 +122,8 @@ export class TrafficVehicle {
   laneChangeCooldown = 0;
   /** Lateral velocity while changing lanes (for heading + collision). */
   lateralVelocity = 0;
+  /** Contact nudge velocity (m/s lateral), decays — traffic flinches away. */
+  nudgeVelocity = 0;
 
   /** World position/yaw from the last sync (collision + tests). */
   readonly worldPosition = new THREE.Vector3();
@@ -174,6 +176,7 @@ export class TrafficVehicle {
     this.capTimer = 0;
     this.changingLane = false;
     this.lateralVelocity = 0;
+    this.nudgeVelocity = 0;
     this.laneChangeCooldown = 5 + Math.random() * 8;
     this.model.paintMaterial.color.setHex(colour);
     this.model.group.visible = true;
@@ -247,6 +250,11 @@ export class TrafficVehicle {
     this.speed = Math.max(0, this.speed + this.accel * dt);
     this.distance = spline.wrapDistance(this.distance + this.speed * dt);
     this.updateLaneChange(dt);
+    if (this.nudgeVelocity !== 0) {
+      this.lateral += this.nudgeVelocity * dt;
+      this.nudgeVelocity *= Math.exp(-3 * dt);
+      if (Math.abs(this.nudgeVelocity) < 0.02) this.nudgeVelocity = 0;
+    }
     this.lateral = lanes.clampLateral(this.lateral, this.width);
     if (this.laneChangeCooldown > 0) this.laneChangeCooldown -= dt;
 

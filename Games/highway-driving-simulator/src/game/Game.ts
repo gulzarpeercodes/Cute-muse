@@ -8,6 +8,7 @@ import { GameState, HudSnapshot } from './GameState';
 import { clamp } from '../utils/math';
 import { PLAYER_LENGTH, PLAYER_WIDTH, TrafficSystem } from '../traffic/TrafficSystem';
 import { NearMissEvent, NearMissSystem } from './NearMissSystem';
+import { ImpactSound } from './ImpactSound';
 import {
   Difficulty,
   DifficultyData,
@@ -38,6 +39,8 @@ export class Game {
   /** Near-miss scoring (public for tests/debug). */
   readonly nearMiss = new NearMissSystem();
   private lastNearMiss: NearMissEvent | null = null;
+  private readonly impactSound = new ImpactSound();
+  private lastContact: { id: number; severity: 'minor' | 'moderate' | 'heavy' } | null = null;
   private gameOverReason: 'boundary' | 'traffic' = 'boundary';
   /** Selected difficulty + per-difficulty bests (persisted). Public for tests. */
   readonly difficultyData: DifficultyData = loadDifficultyData();
@@ -144,6 +147,7 @@ export class Game {
     this.state.resetRun();
     this.nearMiss.reset();
     this.lastNearMiss = null;
+    this.lastContact = null;
     // Restart keeps the selected difficulty (including a change made
     // from the pause menu, which applies from this run).
     this.applySelectedDifficulty();
@@ -162,6 +166,7 @@ export class Game {
     this.state.resetRun();
     this.nearMiss.reset();
     this.lastNearMiss = null;
+    this.lastContact = null;
     this.newBest = false;
     this.traffic?.setDensity(this.difficultyData.difficulty);
     this.traffic?.reset(this.state.vehicle);
@@ -280,10 +285,34 @@ export class Game {
     // Traffic runs in menu (ambient), driving and game-over (world keeps
     // moving); pause freezes it. Collision only counts while driving.
     if (this.traffic && this.state.phase !== 'paused' && this.state.phase !== 'loading') {
-      const hit = this.traffic.update(dt, this.state.vehicle, this.state.phase === 'driving');
-      if (hit) {
-        this.triggerGameOver('traffic');
-      } else if (this.state.phase === 'driving') {
+      const contact = this.traffic.update(dt, this.state.vehicle, this.state.phase === 'driving');
+      if (contact) {
+        this.lastContact = { id: contact.id, severity: contact.info.severity };
+        const strength =
+          contact.info.severity === 'heavy' ? 1 :
+          contact.info.severity === 'moderate' ? 0.55 : 0.28;
+        this.cameraRig.addImpactShake(strength);
+        this.impactSound.play(contact.info.severity);
+        if (contact.info.severity === 'heavy') {
+          this.triggerGameOver('traffic');
+        } else if (this.vehicle) {
+          // Minor/moderate: scrub, push away, wobble — run continues.
+          this.vehicle.applyImpact({
+            severity: contact.info.severity,
+            closingSpeed: contact.info.closingSpeed,
+            trafficSpeed: contact.vehicle.speed,
+            rearImpact: contact.info.rearImpact,
+            pushLateral: contact.info.normalLateral >= 0 ? -1 : 1,
+          });
+          // Traffic flinches away too, so cars never stick together.
+          contact.vehicle.nudgeVelocity +=
+            (contact.info.normalLateral >= 0 ? 1 : -1) *
+            (contact.info.severity === 'moderate' ? 0.9 : 0.5);
+          if (contact.info.severity === 'moderate') this.nearMiss.resetCombo();
+        }
+        this.emitHud();
+      }
+      if (this.state.phase === 'driving') {
         // Near-miss scoring: only while driving, never on a crash frame.
         const event = this.nearMiss.update(
           dt,
@@ -349,6 +378,8 @@ export class Game {
       runDifficulty: this.runDifficulty,
       bests: this.difficultyData.bests,
       newBest: this.newBest,
+      contactId: this.lastContact?.id ?? 0,
+      contactSeverity: this.lastContact?.severity ?? null,
     });
   }
 

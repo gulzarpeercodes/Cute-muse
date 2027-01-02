@@ -16,6 +16,8 @@ import { flatMaterial, jitterVertices, mergePainted, paintGeometry } from '../ut
  */
 export class Vegetation {
   readonly group = new THREE.Group();
+  /** All placements with object radius, for road-clearance audits. */
+  readonly placements: { x: number; z: number; radius: number; kind: string }[] = [];
   private readonly rng = new SeededRandom(20270101);
 
   constructor(
@@ -30,8 +32,34 @@ export class Vegetation {
     this.group.add(this.buildGroundDetail());
   }
 
+  /**
+   * Road exclusion: a spot offset from one section of the closed loop
+   * can still be inside another section where the road curves back.
+   * Validate against the nearest point on the FULL spline: the object
+   * (centre + radius) must clear the guardrail line everywhere. If it
+   * doesn't, push it directly away from the road until it does.
+   */
+  private enforceRoadClearance(position: THREE.Vector3, radius: number, kind: string): THREE.Vector3 {
+    const required = CONFIG.road.guardrailOffset + radius + 0.6;
+    for (let iter = 0; iter < 6; iter++) {
+      const near = this.spline.nearestRoadPointXZ(position.x, position.z);
+      if (near.distance >= required) break;
+      let dx = position.x - near.x;
+      let dz = position.z - near.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.001) { dx = position.x; dz = position.z; }
+      else { dx /= len; dz /= len; }
+      const push = required - near.distance + 0.5;
+      position.x += dx * push;
+      position.z += dz * push;
+    }
+    position.y = this.terrain.heightAt(position.x, position.z);
+    this.placements.push({ x: position.x, z: position.z, radius, kind });
+    return position;
+  }
+
   /** Random spot beside the road; `minOffset`/`maxOffset` are metres from centre. */
-  private scatter(minOffset: number, maxOffset: number): THREE.Vector3 {
+  private scatter(minOffset: number, maxOffset: number, radius = 2, kind = 'scatter'): THREE.Vector3 {
     const out = {
       position: new THREE.Vector3(),
       tangent: new THREE.Vector3(),
@@ -43,8 +71,7 @@ export class Vegetation {
     const t = Math.pow(this.rng.next(), 1.6);
     const offset = (minOffset + t * (maxOffset - minOffset)) * (this.rng.next() < 0.5 ? -1 : 1);
     this.spline.sampleAt(distance, offset, out);
-    out.position.y = this.terrain.heightAt(out.position.x, out.position.z);
-    return out.position;
+    return this.enforceRoadClearance(out.position.clone(), radius, kind);
   }
 
   /**
@@ -57,6 +84,8 @@ export class Vegetation {
     minOffset: number,
     maxOffset: number,
     clusterShare = 0.65,
+    radius = 2,
+    kind = 'clustered',
   ): THREE.Vector3[] {
     const clusters: { distance: number; offset: number }[] = [];
     const clusterCount = Math.max(8, Math.floor(count / 26));
@@ -83,10 +112,9 @@ export class Vegetation {
         if (Math.abs(offset) < minOffset) offset = Math.sign(offset || 1) * (minOffset + this.rng.range(0, 6));
         if (Math.abs(offset) > maxOffset + 40) offset = Math.sign(offset) * maxOffset;
         this.spline.sampleAt(distance, offset, out);
-        out.position.y = this.terrain.heightAt(out.position.x, out.position.z);
-        positions.push(out.position.clone());
+        positions.push(this.enforceRoadClearance(out.position.clone(), radius, kind));
       } else {
-        positions.push(this.scatter(minOffset, maxOffset));
+        positions.push(this.scatter(minOffset, maxOffset, radius, kind));
       }
     }
     return positions;
@@ -179,7 +207,7 @@ export class Vegetation {
       [[0.95,1.5,1.35,M],[0.68,1.35,2.35,M],[0.4,1.15,3.25,L]],
     ];
     const group = new THREE.Group();
-    const positions = this.clusteredPlacements(CONFIG.world.pineCount, 14.5, 168);
+    const positions = this.clusteredPlacements(CONFIG.world.pineCount, 14.5, 168, 0.65, 4.6, 'pine');
     const allPlacements: { position: THREE.Vector3; scale: number }[] = [];
     variantTiers.forEach((tiers, variant) => {
       const trunkH = variant === 3 ? 2.6 : variant === 5 ? 1.0 : 1.6;
@@ -238,7 +266,7 @@ export class Vegetation {
 
     const placements = [];
     const tint = new THREE.Color();
-    for (const position of this.clusteredPlacements(CONFIG.world.roundTreeCount, 20, 218, 0.5)) {
+    for (const position of this.clusteredPlacements(CONFIG.world.roundTreeCount, 20, 218, 0.5, 5.4, 'round-tree')) {
       position.y -= 0.25;
       tint.setHSL(0.35 + this.rng.range(-0.06, 0.02), 0.3, this.rng.range(0.74, 0.96));
       placements.push({ position, scale: this.rng.range(0.9, 1.8), tint: tint.clone() });
@@ -251,7 +279,7 @@ export class Vegetation {
 
   private buildRocks(): THREE.Group {
     const group = new THREE.Group();
-    const positions = this.clusteredPlacements(CONFIG.world.rockCount, 12.4, 113, 0.45);
+    const positions = this.clusteredPlacements(CONFIG.world.rockCount, 12.4, 113, 0.45, 4.0, 'rock');
     for (let variant = 0; variant < 2; variant++) {
       const rock = new THREE.IcosahedronGeometry(1, variant === 0 ? 0 : 1);
       jitterVertices(rock, variant === 0 ? 0.24 : 0.16, this.rng);
@@ -292,7 +320,7 @@ export class Vegetation {
       parts.push(paintGeometry(blob, colour));
     }
     const geometry = mergePainted(parts);
-    const placements = this.clusteredPlacements(520, 12.6, 83, 0.6).map((position) => {
+    const placements = this.clusteredPlacements(520, 12.6, 83, 0.6, 2.7, 'bush').map((position) => {
       position.y -= 0.12;
       const tint = new THREE.Color().setHSL(
         0.35 + this.rng.range(-0.04, 0.04), 0.32, this.rng.range(0.74, 0.98));
@@ -315,7 +343,7 @@ export class Vegetation {
       new THREE.IcosahedronGeometry(0.085, 0).translate(0, 0.47, 0), 0xffffff);
     const flowerGeo = mergePainted([stem, head]);
     const flowerColours = [0xf5eeda, 0xf2c94c, 0xc9a0dc, 0xe88ca0];
-    const flowers = this.clusteredPlacements(420, 12.2, 73, 0.55).map((position) => {
+    const flowers = this.clusteredPlacements(420, 12.2, 73, 0.55, 0.4, 'flower').map((position) => {
       const tint = new THREE.Color(
         flowerColours[Math.floor(this.rng.next() * flowerColours.length)]);
       return { position, scale: this.rng.range(0.8, 1.5), tint };
@@ -335,7 +363,7 @@ export class Vegetation {
       cap.translate(endX, 0.26, 0);
       logParts.push(paintGeometry(cap, 0xc8a878));
     }
-    const logs = this.clusteredPlacements(64, 15, 123, 0.7).map((position) => {
+    const logs = this.clusteredPlacements(64, 15, 123, 0.7, 3.2, 'log').map((position) => {
       position.y -= 0.08;
       const tint = new THREE.Color().setHSL(0.07, 0.25, this.rng.range(0.75, 1));
       return { position, scale: this.rng.range(0.7, 1.5), tint };
@@ -352,7 +380,7 @@ export class Vegetation {
     stumpTop.rotateX(-Math.PI / 2);
     stumpTop.translate(0, 0.56, 0);
     stumpParts.push(paintGeometry(stumpTop, 0xc8a878));
-    const stumps = this.clusteredPlacements(90, 14, 113, 0.65).map((position) => {
+    const stumps = this.clusteredPlacements(90, 14, 113, 0.65, 0.9, 'stump').map((position) => {
       position.y -= 0.06;
       const tint = new THREE.Color().setHSL(0.07, 0.22, this.rng.range(0.78, 1));
       return { position, scale: this.rng.range(0.7, 1.6), tint };
@@ -377,7 +405,7 @@ export class Vegetation {
     const placements = [];
     const tint = new THREE.Color();
     for (let i = 0; i < CONFIG.world.grassTuftCount; i++) {
-      const position = this.scatter(11.9, 49);
+      const position = this.scatter(11.9, 49, 1.0, 'grass');
       position.y -= 0.05;
       tint.setHSL(0.27 + this.rng.range(-0.06, 0.05), this.rng.range(0.2, 0.42), this.rng.range(0.66, 1.05));
       placements.push({ position, scale: this.rng.range(0.7, 1.6), tint: tint.clone() });

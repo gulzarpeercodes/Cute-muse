@@ -32,8 +32,17 @@ export class RoadSpline {
 
   constructor() {
     // Ring of control points with varying radius + gentle height changes.
-    // Radii are kept large so curves stay fast and flowing (No Hesi style).
-    const radii = [430, 380, 470, 520, 450, 370, 410, 500, 540, 460, 390, 440, 510, 420];
+    // The raw radii varied so sharply between neighbours that the
+    // spline kinked to a ~70 m radius in places — a hairpin hiding in
+    // a highway, impossible at speed and a cause of "random" crashes
+    // on curves. Radii are blended toward the mean and smoothed so
+    // the loop keeps its character but the tightest bend is ~215 m:
+    // fast and flowing, lift off for the tightest curve like No Hesi.
+    const rawRadii = [430, 380, 470, 520, 450, 370, 410, 500, 540, 460, 390, 440, 510, 420];
+    const blended = rawRadii.map((r) => 450 + (r - 450) * 0.55);
+    const radii = blended.map((r, i) =>
+      (blended[(i + blended.length - 1) % blended.length] + 2 * r +
+        blended[(i + 1) % blended.length]) / 4);
     const heights = [0, 4, 10, 16, 12, 5, 0, 3, 9, 15, 11, 4, 1, 0];
     const points: THREE.Vector3[] = radii.map((radius, i) => {
       const angle = (i / radii.length) * Math.PI * 2;
@@ -44,7 +53,7 @@ export class RoadSpline {
       );
     });
 
-    this.curve = new THREE.CatmullRomCurve3(points, true, 'catmullrom', 0.5);
+    this.curve = new THREE.CatmullRomCurve3(points, true, 'centripetal');
     this.length = this.curve.getLength();
 
     const count = CONFIG.road.samples;
@@ -124,6 +133,35 @@ export class RoadSpline {
       lateralOffset,
       distance: this.wrapDistance(sample.distance + along),
     };
+  }
+
+  /**
+   * Nearest point on the FULL road centre line in the XZ plane.
+   * Scenery placement validation uses this: an object offset safely
+   * from one section of the closed loop can still sit on top of
+   * another section where the loop curves back, so clearance must be
+   * measured against every section, not the one it was scattered from.
+   * Load-time only (placement), never per frame.
+   */
+  nearestRoadPointXZ(x: number, z: number): { distance: number; x: number; z: number } {
+    let bestDistSq = Infinity;
+    let bestX = 0;
+    let bestZ = 0;
+    // Every 2nd sample (~4 m spacing): distance error vs the true
+    // polyline is centimetres at scenery clearances, and callers add
+    // metres of margin on top.
+    for (let i = 0; i < this.samples.length; i += 2) {
+      const s = this.samples[i].position;
+      const dx = x - s.x;
+      const dz = z - s.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestX = s.x;
+        bestZ = s.z;
+      }
+    }
+    return { distance: Math.sqrt(bestDistSq), x: bestX, z: bestZ };
   }
 
   /** Brute-force nearest sample (used once at load for terrain/placement). */

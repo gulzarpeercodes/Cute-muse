@@ -270,6 +270,21 @@ export class Highway {
       board.castShadow = true;
       sign.add(post, board);
       sign.position.copy(out.position);
+      // Exclusion check vs the FULL loop: a sign beside one section
+      // must not stand in another section where the road curves back.
+      const required = CONFIG.road.guardrailOffset + 1.6;
+      for (let iter = 0; iter < 6; iter++) {
+        const near = this.spline.nearestRoadPointXZ(sign.position.x, sign.position.z);
+        if (near.distance >= required) break;
+        let dx = sign.position.x - near.x;
+        let dz = sign.position.z - near.z;
+        const len = Math.hypot(dx, dz) || 1;
+        dx /= len; dz /= len;
+        const push = required - near.distance + 0.5;
+        sign.position.x += dx * push;
+        sign.position.z += dz * push;
+      }
+      sign.name = 'road-sign';
       // All traffic travels along +tangent, so every sign faces back
       // toward approaching drivers, whichever side it stands on.
       sign.rotation.y = out.yaw + Math.PI;

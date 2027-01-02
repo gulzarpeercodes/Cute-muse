@@ -5,7 +5,16 @@ import { RoadSpline } from '../environment/RoadSpline';
 import { LaneManager } from './LaneManager';
 import { TrafficAI } from './TrafficAI';
 import { DensityPreset, TrafficSpawner } from './TrafficSpawner';
-import { RoadPose, checkPlayerCollision, sweptRoadCollision } from './TrafficCollision';
+import {
+  ContactInfo, RoadPose, classifyContact, sweptRoadContact,
+} from './TrafficCollision';
+
+/** One classified player-vs-traffic contact event. */
+export interface TrafficContactEvent {
+  id: number;
+  vehicle: TrafficVehicle;
+  info: ContactInfo;
+}
 import { PlayerTrafficInfo, TrafficVehicle, signedDelta } from './TrafficVehicle';
 import { POOL_COUNTS, TrafficVehicleType, VEHICLE_SPECS } from './VehicleModels';
 
@@ -36,6 +45,16 @@ export class TrafficSystem {
   private prevPlayerPose: RoadPose | null = null;
   private readonly prevVehiclePoses = new Map<TrafficVehicle, RoadPose & { activationId: number }>();
   private frameCount = 0;
+  /** Contact episodes: one event per scrape, re-arm after separation.
+   *  Severity may upgrade within an episode (scrape -> heavy). */
+  private readonly contactEpisodes = new Map<TrafficVehicle, {
+    activationId: number;
+    maxSeverity: number;
+    separated: boolean;
+    lastEventAt: number;
+  }>();
+  private clock = 0;
+  private contactSeq = 0;
 
   constructor(private readonly spline: RoadSpline) {
     // Pre-build the whole pool up front: spawning then allocates nothing
@@ -91,6 +110,7 @@ export class TrafficSystem {
     // Teleports must not sweep: forget last frame's poses.
     this.prevPlayerPose = null;
     this.prevVehiclePoses.clear();
+    this.contactEpisodes.clear();
   }
 
   /** Clear traffic near the player after a reset-to-road (R key). */
@@ -110,12 +130,15 @@ export class TrafficSystem {
   }
 
   /**
-   * Advance traffic one frame. Returns the vehicle the player collided
-   * with (only when `checkCollision` — i.e. phase is 'driving'), else null.
+   * Advance traffic one frame. Returns a classified contact event
+   * (minor/moderate/heavy) when the player touches traffic this frame
+   * — only when `checkCollision` (phase 'driving') — else null.
+   * One event per contact episode; severity can upgrade mid-episode.
    */
-  update(dt: number, state: VehicleState, checkCollision: boolean): TrafficVehicle | null {
+  update(dt: number, state: VehicleState, checkCollision: boolean): TrafficContactEvent | null {
     if (dt <= 0) return null;
     this.frameCount++;
+    this.clock += dt;
     const player = this.playerInfo(state);
     this.spawner.update(this.vehicles, player, dt);
     this.ai.update(this.vehicles, player, dt);
@@ -152,35 +175,87 @@ export class TrafficSystem {
       }
     }
 
-    let hit: TrafficVehicle | null = null;
+    let event: TrafficContactEvent | null = null;
     if (checkCollision) {
-      hit = checkPlayerCollision(
-        player,
-        { x: state.position.x, z: state.position.z, yaw: state.yaw },
-        this.vehicles,
-        this.spline.length,
-      );
-      // Swept layer: catches tunnelling between frames at high closing
-      // speed / low FPS that the end-of-frame test would miss.
-      if (!hit && this.prevPlayerPose) {
-        const playerTravel = Math.abs(signedDelta(
-          playerPose.distance, this.prevPlayerPose.distance, this.spline.length));
-        if (playerTravel < 80) { // ignore teleports (reset-to-road)
-          for (const vehicle of this.vehicles) {
-            if (!vehicle.active) continue;
-            const prev = this.prevVehiclePoses.get(vehicle);
-            if (!prev || prev.activationId !== vehicle.activationId) continue;
-            const relative = Math.abs(signedDelta(
-              vehicle.distance, player.roadDistance, this.spline.length));
-            if (relative > (vehicle.length + PLAYER_LENGTH) / 2 + 60) continue;
-            if (sweptRoadCollision(
-              this.prevPlayerPose, playerPose, prev, this.vehiclePose(vehicle),
-              this.spline.length,
-            )) {
-              hit = vehicle;
-              break;
-            }
+      // Player lateral velocity from pose travel (for closing speed).
+      // Capped to physical lane-change speeds (teleports/reset must
+      // not read as a 200 m/s sideways impact).
+      const playerLateralVel = this.prevPlayerPose
+        ? Math.max(-12, Math.min(12,
+            (playerPose.lateral - this.prevPlayerPose.lateral) / dt))
+        : 0;
+      const playerTravel = this.prevPlayerPose
+        ? Math.abs(signedDelta(
+            playerPose.distance, this.prevPlayerPose.distance, this.spline.length))
+        : 0;
+      const severityRank = { minor: 1, moderate: 2, heavy: 3 } as const;
+
+      for (const vehicle of this.vehicles) {
+        if (!vehicle.active) continue;
+        const relative = Math.abs(signedDelta(
+          vehicle.distance, player.roadDistance, this.spline.length));
+        if (relative > (vehicle.length + PLAYER_LENGTH) / 2 + 60) {
+          // Far away: any episode with this vehicle is long over.
+          this.contactEpisodes.delete(vehicle);
+          continue;
+        }
+        const prev = this.prevVehiclePoses.get(vehicle);
+        const vehicleTravel = prev
+          ? Math.abs(signedDelta(vehicle.distance, prev.distance, this.spline.length))
+          : 0;
+        const prevPose = prev && prev.activationId === vehicle.activationId &&
+          this.prevPlayerPose && playerTravel < 25 && vehicleTravel < 12 &&
+          Math.abs(vehicle.lateral - prev.lateral) < 6
+          ? prev
+          : this.vehiclePose(vehicle);
+        const prevPlayer = this.prevPlayerPose && playerTravel < 25
+          ? this.prevPlayerPose
+          : playerPose;
+        const contact = sweptRoadContact(
+          prevPlayer, playerPose, prevPose, this.vehiclePose(vehicle),
+          this.spline.length,
+        );
+
+        let episode = this.contactEpisodes.get(vehicle);
+        if (!episode || episode.activationId !== vehicle.activationId) {
+          episode = {
+            activationId: vehicle.activationId,
+            maxSeverity: 0, separated: true, lastEventAt: -Infinity,
+          };
+          this.contactEpisodes.set(vehicle, episode);
+        }
+        if (!contact) {
+          // Separated: episode can re-arm (with a short cooldown so a
+          // bouncing scrape still counts as one event).
+          if (!episode.separated &&
+              this.clock - episode.lastEventAt > 0.9) {
+            episode.separated = true;
+            episode.maxSeverity = 0;
           }
+          continue;
+        }
+        // Closing speed along the impact axis (road space).
+        const relLateral = playerLateralVel - vehicle.lateralVelocity;
+        const relLongitudinal = player.speedMs - vehicle.speed;
+        const closing = Math.max(0,
+          relLateral * contact.normalX + relLongitudinal * contact.normalZ);
+        const info = classifyContact(
+          contact.overlap, closing, contact.normalX, contact.normalZ,
+        );
+        const rank = severityRank[info.severity];
+        const isNewEpisode = episode.separated;
+        const isUpgrade = rank > episode.maxSeverity;
+        if (isNewEpisode || isUpgrade) {
+          episode.separated = false;
+          episode.maxSeverity = Math.max(episode.maxSeverity, rank);
+          episode.lastEventAt = this.clock;
+          if (!event ||
+              severityRank[info.severity] >
+                severityRank[event.info.severity]) {
+            event = { id: ++this.contactSeq, vehicle, info };
+          }
+        } else {
+          episode.separated = false;
         }
       }
     }
@@ -196,6 +271,6 @@ export class TrafficSystem {
         this.prevVehiclePoses.delete(vehicle);
       }
     }
-    return hit;
+    return event;
   }
 }

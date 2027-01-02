@@ -10,16 +10,17 @@ import { PhysicsWorld } from '../physics/PhysicsWorld';
 export class Environment {
   readonly spline = new RoadSpline();
   readonly sky: Sky;
-  private readonly terrain: Terrain;
+  readonly terrain: Terrain;
   private readonly highway: Highway;
+  readonly vegetation: Vegetation;
 
   constructor(scene: THREE.Scene) {
     this.sky = new Sky(scene);
     this.terrain = new Terrain(this.spline);
     this.highway = new Highway(this.spline);
-    const vegetation = new Vegetation(this.spline, this.terrain);
+    this.vegetation = new Vegetation(this.spline, this.terrain);
 
-    scene.add(this.sky.group, this.terrain.group, this.highway.group, vegetation.group);
+    scene.add(this.sky.group, this.terrain.group, this.highway.group, this.vegetation.group);
   }
 
   registerColliders(physics: PhysicsWorld): void {

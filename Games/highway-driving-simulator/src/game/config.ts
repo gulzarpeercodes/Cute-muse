@@ -35,7 +35,7 @@ export const CONFIG = {
     /** |lateral| where the car body reaches the guardrail (rail - half width). */
     railContactOffset: ROAD_WIDTH / 2 - 0.95,
     /** Lateral speed (m/s) into the rail that counts as a crash. */
-    crashLateralSpeed: 3.2,
+    crashLateralSpeed: 3.8,
     /** Number of spline samples used for geometry + gameplay queries. */
     samples: 1400,
   },
@@ -43,11 +43,11 @@ export const CONFIG = {
   car: {
     maxSpeedMs: 58, // ~209 km/h
     maxReverseMs: 12,
-    engineAccel: 16,
-    brakeDecel: 24,
+    engineAccel: 14.5,
+    brakeDecel: 22,
     reverseAccel: 9,
     handbrakeDecel: 17,
-    dragCoefficient: 0.0016,
+    dragCoefficient: 0.0013,
     rollingResistance: 0.35,
     wheelBase: 2.7,
     /** Steering lock (radians) at a standstill / at top speed. */
@@ -57,10 +57,16 @@ export const CONFIG = {
   },
 
   camera: {
-    baseFov: 62,
-    maxFov: 74,
-    chaseDistance: 6.2,
-    chaseHeight: 2.4,
+    // Close, low chase framing. Speed effects are deliberately small:
+    // the old +1.6 m pullback and 62->74 FOV widening shrank the car
+    // exactly when driving got fast. Now distance/FOV barely move.
+    baseFov: 60,
+    maxFov: 66,
+    chaseDistance: 5.2,
+    chaseHeight: 2.0,
+    /** Extra follow distance / height at top speed (capped, subtle). */
+    speedPullback: 0.35,
+    speedRise: 0.15,
   },
 
   rendering: {
@@ -103,11 +109,11 @@ export const CONFIG = {
         laneChangeRate: 0.55, speedSpread: 0.75,
       },
       medium: {
-        targetCount: 26, spawnGapMargin: 17, followGapMultiplier: 1.0,
+        targetCount: 26, spawnGapMargin: 19, followGapMultiplier: 1.0,
         laneChangeRate: 1.0, speedSpread: 1.0,
       },
       hard: {
-        targetCount: 38, spawnGapMargin: 10, followGapMultiplier: 0.78,
+        targetCount: 38, spawnGapMargin: 13, followGapMultiplier: 0.78,
         laneChangeRate: 1.5, speedSpread: 1.18,
       },
     },

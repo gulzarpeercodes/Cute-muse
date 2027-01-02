@@ -38,6 +38,22 @@ export function Hud({ hud }: { hud: HudSnapshot }) {
         </div>
       )}
 
+      {hud.contactId > 0 && hud.contactSeverity && (
+        <>
+          <div
+            className={`contact-flash contact-flash-${hud.contactSeverity}`}
+            key={`flash-${hud.contactId}`}
+          />
+          <div className={`contact-plate contact-${hud.contactSeverity}`} key={hud.contactId}>
+            {hud.contactSeverity === 'heavy'
+              ? 'Heavy impact'
+              : hud.contactSeverity === 'moderate'
+                ? 'Contact!'
+                : 'Scrape'}
+          </div>
+        </>
+      )}
+
       <div className={`speedometer${fast ? ' speedometer-fast' : ''}`}>
         <div className="speed-bar">
           <div

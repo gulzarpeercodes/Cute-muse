@@ -89,4 +89,7 @@ export interface HudSnapshot {
   bests: Record<Difficulty, BestRecord>;
   /** True when the just-finished run set a new best for its difficulty. */
   newBest: boolean;
+  /** Latest traffic contact event (id 0 = none; HUD animates on change). */
+  contactId: number;
+  contactSeverity: 'minor' | 'moderate' | 'heavy' | null;
 }
