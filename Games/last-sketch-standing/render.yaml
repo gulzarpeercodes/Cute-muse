@@ -1,0 +1,16 @@
+# Render Blueprint — Last Sketch Standing (free web service)
+# If this folder lives inside a bigger repo (e.g. Cute-muse under
+# Games/last-sketch-standing), set the service Root Directory to this
+# folder in the Render dashboard; build/start commands stay the same.
+services:
+  - type: web
+    name: last-sketch-standing
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # PORT is provided automatically by Render; the server reads it.

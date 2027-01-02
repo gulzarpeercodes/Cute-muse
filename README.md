@@ -27,5 +27,10 @@ Everything here is kept separately under its own heading.
   Milestone 01: a ~3 km curved highway, drivable car, chase camera and
   keyboard controls. Traffic and multiplayer come in later milestones.
   ▶ [Play it in your browser](https://gulzarpeercodes.github.io/Cute-muse/highway-driving-simulator/)
+- [Last Sketch Standing](Games/last-sketch-standing/) — a multiplayer
+  drawing elimination web game (TypeScript, Node + WebSockets) for phones
+  and computers. Rooms of 6–8 players draw the same prompt in 90 seconds,
+  vote anonymously for the weakest drawing to eliminate its artist, and
+  the final 3 compete for the best drawing. Playable link coming soon.
 
 More headings will be added as Muhammad decides them.

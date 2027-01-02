@@ -1,0 +1,107 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0; font-family: system-ui, -apple-system, sans-serif;
+  background: #0d1b2a; color: #e0e1dd;
+  display: flex; justify-content: center; padding: 24px 16px;
+}
+main { width: 100%; max-width: 480px; }
+h1 { font-size: 2rem; margin: 0 0 8px; }
+h2 { margin: 24px 0 8px; }
+.sub { color: #a9bcd0; }
+.notice { background: #5b2333; color: #ffd7de; padding: 10px 14px; border-radius: 10px; }
+label { display: block; margin: 16px 0 8px; font-weight: 600; }
+input, select {
+  width: 100%; padding: 14px; margin-top: 6px; font-size: 1.1rem;
+  border-radius: 12px; border: 2px solid #415a77; background: #1b263b; color: #e0e1dd;
+}
+button {
+  width: 100%; padding: 14px; margin-top: 12px; font-size: 1.1rem; font-weight: 700;
+  border: 0; border-radius: 12px; background: #415a77; color: #fff; cursor: pointer;
+}
+button.primary { background: #778da9; color: #0d1b2a; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.ghost { background: transparent; color: #a9bcd0; font-weight: 500; }
+.divider { text-align: center; color: #778da9; margin: 20px 0 4px; }
+.code {
+  font-size: 3rem; font-weight: 800; letter-spacing: .35em; text-align: center;
+  background: #1b263b; border: 2px dashed #778da9; border-radius: 16px; padding: 16px 0 16px .35em;
+}
+.players { list-style: none; padding: 0; margin: 0; }
+.players li {
+  display: flex; justify-content: space-between; align-items: center;
+  background: #1b263b; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; font-size: 1.05rem;
+}
+.players li.away { opacity: .5; }
+button.kick { width: auto; margin: 0; padding: 6px 14px; font-size: .9rem; background: #5b2333; }
+
+/* Drawing screen */
+.drawHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.promptLabel { color: #778da9; font-weight: 700; text-transform: uppercase; font-size: .8rem; letter-spacing: .08em; }
+.prompt { font-size: 1.6rem; font-weight: 800; }
+.countdown { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; background: #1b263b; border-radius: 12px; padding: 4px 14px; }
+.countdown.urgent { color: #ff8a8a; }
+#drawCanvas {
+  width: 100%; aspect-ratio: 1 / 1; display: block; margin-top: 14px;
+  background: #fff; border-radius: 16px; touch-action: none; cursor: crosshair;
+}
+.toolRow { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+button.tool { width: auto; flex: 1; margin: 0; padding: 10px 6px; font-size: .95rem; }
+button.tool.active { background: #e0e1dd; color: #0d1b2a; }
+button.swatch {
+  width: 40px; height: 40px; flex: 0 0 40px; margin: 0; padding: 0;
+  border-radius: 50%; border: 3px solid #415a77;
+}
+button.swatch.active { border-color: #e0e1dd; transform: scale(1.12); }
+
+/* Voting / reveal screens */
+.voteGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+button.voteCard, .voteCard.static {
+  margin: 0; padding: 8px; background: #1b263b; border: 3px solid #415a77;
+  border-radius: 16px; color: #e0e1dd; font-size: .95rem; text-align: center;
+}
+button.voteCard.selected { border-color: #e63946; background: #3a2436; }
+button.voteCard.mine { opacity: .75; cursor: not-allowed; }
+.voteCard.eliminatedCard { border-color: #e63946; }
+canvas.thumb { width: 100%; aspect-ratio: 1 / 1; display: block; background: #fff; border-radius: 10px; }
+.voteLabel { display: block; margin-top: 8px; font-weight: 700; }
+canvas.revealCanvas { width: 100%; aspect-ratio: 1 / 1; display: block; margin-top: 14px; background: #fff; border-radius: 16px; border: 3px solid #e63946; }
+.players li.eliminated { opacity: .65; }
+@media (min-width: 720px) { main { max-width: 640px; } .voteGrid { grid-template-columns: 1fr 1fr 1fr; } }
+
+/* Final vote + results gallery */
+button.voteCard.selectedBest { border-color: #f2cc8f; background: #3a3424; }
+canvas.winnerCanvas { width: 100%; aspect-ratio: 1 / 1; display: block; margin-top: 14px; background: #fff; border-radius: 16px; border: 4px solid #f2cc8f; }
+.voteCard.winnerCard { border-color: #f2cc8f; }
+.galleryHead { margin: 20px 0 4px; color: #a9bcd0; }
+
+/* Step 5: kick vote banner/panel, toasts, connection overlay */
+#toast {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; z-index: 60;
+  max-width: min(92vw, 480px); background: #1b263b; color: #e0e1dd;
+  border: 2px solid #415a77; border-radius: 14px; padding: 12px 16px;
+  font-weight: 600; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.5);
+}
+#kickBanner {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 55;
+  width: min(94vw, 480px); background: #5b2333; color: #ffd7de;
+  border: 2px solid #e63946; border-radius: 16px; padding: 14px 16px;
+  box-shadow: 0 8px 30px rgba(0,0,0,.5); text-align: center;
+}
+.kickTitle { font-size: 1.2rem; font-weight: 800; }
+.kickReason { display: block; font-size: .9rem; font-weight: 500; opacity: .85; margin-top: 2px; }
+.kickCounts { margin-top: 6px; font-variant-numeric: tabular-nums; }
+.kickBtns { display: flex; gap: 10px; margin-top: 10px; }
+.kickBtns button { margin: 0; }
+#kickPanel, #connOverlay {
+  position: fixed; inset: 0; z-index: 70; background: rgba(13,27,42,.82);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+#kickPanel[hidden], #connOverlay[hidden], #toast[hidden], #kickBanner[hidden] { display: none; }
+.connCard {
+  background: #1b263b; border: 2px solid #415a77; border-radius: 18px;
+  padding: 22px; text-align: center; font-size: 1.2rem; font-weight: 700;
+  width: min(94vw, 440px); max-height: 90vh; overflow-y: auto;
+}
+.connCard span { font-size: .95rem; font-weight: 500; color: #a9bcd0; }
+.connCard h2 { margin-top: 0; }
+button.kickTarget { background: #5b2333; }
