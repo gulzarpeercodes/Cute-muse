@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { BestRecord, Difficulty } from './difficulty';
+import type { BestRecord, Difficulty, PlayerRecords } from './difficulty';
+import type { ScoreBreakdown } from './ScoringSystem';
 
 export type GamePhase = 'loading' | 'menu' | 'driving' | 'paused' | 'gameover';
 
@@ -24,18 +25,27 @@ export interface VehicleState {
   grounded: boolean;
 }
 
-/** Stats for the current run, shown in the HUD and on the game-over screen. */
+/** Stats for the current run, shown in the HUD and on the game-over screen.
+ *  Owned by ScoringSystem; Game mirrors them here each step. */
 export interface RunStats {
-  /** Points: 1 per metre driven + a bonus for sustained high speed. */
+  /** Final points, difficulty multiplier included. */
   score: number;
   /** Metres driven this run. */
   distanceM: number;
   /** Highest speed reached this run, km/h. */
   maxSpeedKmh: number;
+  /** Average speed (distance / run time), km/h. */
+  averageSpeedKmh: number;
+  /** Run time while driving, seconds. */
+  elapsedSeconds: number;
   /** Near misses scored this run. */
   nearMissCount: number;
+  /** Clean overtakes completed this run (near misses included). */
+  overtakeCount: number;
   /** Best near-miss combo multiplier reached this run. */
   bestCombo: number;
+  /** Points by source (final, multiplied). */
+  breakdown: ScoreBreakdown;
 }
 
 export class GameState {
@@ -50,7 +60,9 @@ export class GameState {
     grounded: true,
   };
   readonly run: RunStats = {
-    score: 0, distanceM: 0, maxSpeedKmh: 0, nearMissCount: 0, bestCombo: 0,
+    score: 0, distanceM: 0, maxSpeedKmh: 0, averageSpeedKmh: 0,
+    elapsedSeconds: 0, nearMissCount: 0, overtakeCount: 0, bestCombo: 0,
+    breakdown: { distance: 0, speed: 0, overtake: 0, nearMiss: 0, streak: 0 },
   };
   elapsedSeconds = 0;
 
@@ -58,8 +70,14 @@ export class GameState {
     this.run.score = 0;
     this.run.distanceM = 0;
     this.run.maxSpeedKmh = 0;
+    this.run.averageSpeedKmh = 0;
+    this.run.elapsedSeconds = 0;
     this.run.nearMissCount = 0;
+    this.run.overtakeCount = 0;
     this.run.bestCombo = 0;
+    this.run.breakdown = {
+      distance: 0, speed: 0, overtake: 0, nearMiss: 0, streak: 0,
+    };
     this.elapsedSeconds = 0;
   }
 }
@@ -92,4 +110,23 @@ export interface HudSnapshot {
   /** Latest traffic contact event (id 0 = none; HUD animates on change). */
   contactId: number;
   contactSeverity: 'minor' | 'moderate' | 'heavy' | null;
+  /** Score multiplier of the current run (1 / 2 / 3). */
+  scoreMultiplier: number;
+  /** Active combo multiplier (0 = none) + timer fraction for the bar. */
+  combo: number;
+  comboTimerFraction: number;
+  /** Current speed-streak length, seconds (0 = no streak). */
+  streakSeconds: number;
+  /** Latest streak milestone event (id 0 = none). */
+  streakId: number;
+  streakPoints: number;
+  streakEventSeconds: number;
+  overtakeCount: number;
+  averageSpeedKmh: number;
+  /** Points by source (final, multiplied, floored for display). */
+  breakdown: ScoreBreakdown;
+  /** Lifetime local records (menu + results). */
+  records: PlayerRecords;
+  /** True when the just-finished run beat the overall highest score. */
+  newOverallBest: boolean;
 }

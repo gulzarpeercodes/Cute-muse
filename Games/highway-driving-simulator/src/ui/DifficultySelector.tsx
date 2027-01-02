@@ -1,6 +1,7 @@
 import {
   DIFFICULTIES,
   DIFFICULTY_META,
+  difficultyScoreMultiplier,
   difficultyVehicleCount,
   type BestRecord,
   type Difficulty,
@@ -61,7 +62,7 @@ export function DifficultySelector({
             >
               <span className="difficulty-name">{meta.label}</span>
               <span className="difficulty-count">
-                {difficultyVehicleCount(difficulty)} cars
+                {difficultyVehicleCount(difficulty)} cars · {difficultyScoreMultiplier(difficulty)}x score
               </span>
               <span className="difficulty-desc">{meta.description}</span>
             </button>

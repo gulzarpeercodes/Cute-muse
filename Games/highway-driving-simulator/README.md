@@ -298,7 +298,39 @@ Game-feel pass over the existing systems (no new features):
   staggered candidate scoring, AI anti-wall lane changes and
   abreast-stagger speed offsets — same densities, better gaps.
 
-## Suggested next milestone (Milestone 03)
+## Milestone 04 — scoring, difficulty multipliers, progression
 
-Difficulty menu is done (Easy/Medium/Hard with per-difficulty bests).
-Next candidates: sound, more cars to choose from, or online multiplayer.
+- **Difficulty profiles** (`config.traffic.presets`): Easy / Medium /
+  Hard each configure traffic count (14/26/38), spawn and following
+  gaps, lane-change rate, speed spread, traffic speed factor
+  (0.94/1.0/1.07) AND score multiplier (**x1 / x2 / x3**). The
+  selector shows cars + multiplier; difficulty changes the actual
+  traffic, not just the points.
+- **Modular scoring** (`src/game/ScoringSystem.ts`, values in
+  `config.scoring`): distance (1 pt/m forward), high-speed bonus
+  (above 100 km/h, time-integrated), clean overtakes (25 pts,
+  adjacent-lane passes at speed, once per vehicle), near misses
+  (existing detection; a near-miss pass counts as an overtake in the
+  stats but pays only the near-miss award), and speed streaks
+  (hold 140+ km/h, milestone bonus every 5 s). The difficulty
+  multiplier is applied in exactly one place, so HUD, popups,
+  breakdown and records always agree. Frame-rate independent;
+  nothing accrues while paused or after game over.
+- **Combo x1–x5:** only near misses raise it; clean overtakes refresh
+  its timer; any traffic contact, timeout, or sustained low speed
+  resets it. Prominent HUD combo plate with timer bar, plus streak
+  indicator, top speed and overtake count in the score panel.
+- **Results screen:** score, distance, top/average speed, near
+  misses, overtakes, best combo, difficulty + multiplier, per-source
+  score breakdown, NEW BEST / NEW OVERALL RECORD badges.
+- **Local records** (`src/game/difficulty.ts`, versioned storage):
+  highest score, longest distance, highest speed, highest combo,
+  lifetime near misses/overtakes/runs, and best per difficulty —
+  shown in the menu and on results, surviving refresh. Pre-multiplier
+  (v1) bests migrate exactly once: Medium x2, Hard x3, so old records
+  keep their value. The records module is the boundary a future
+  account/leaderboard layer would sync; no fake leaderboard is shown.
+
+## Suggested next milestone
+
+Sound (engine/wind), more cars to choose from, or online multiplayer.

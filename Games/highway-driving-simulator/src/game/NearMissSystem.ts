@@ -33,7 +33,11 @@ import { PlayerTrafficInfo, signedDelta } from '../traffic/TrafficVehicle';
 export interface NearMissEvent {
   /** Monotonic id (HUD animation key). */
   id: number;
-  /** Points awarded (combo multiplier already applied). */
+  /** Vehicle that was passed (lets ScoringSystem avoid double-paying
+   *  the same pass as a plain overtake). */
+  vehicle: NearMissVehicle;
+  /** BASE points (combo applied, difficulty multiplier NOT yet —
+   *  ScoringSystem applies it in one place). */
   points: number;
   /** Combo multiplier applied (1..maxCombo). */
   combo: number;
@@ -84,7 +88,7 @@ export class NearMissSystem {
     this.tracks.clear();
   }
 
-  /** Moderate contact breaks the combo chain (count/best preserved). */
+  /** Any traffic contact breaks the combo chain (count/best kept). */
   resetCombo(): void {
     this.combo = 0;
     this.comboTimer = 0;
@@ -93,6 +97,38 @@ export class NearMissSystem {
   /** Current combo multiplier (decays to 0 when the window lapses). */
   get currentCombo(): number {
     return this.comboTimer > 0 ? this.combo : 0;
+  }
+
+  /** Seconds left to chain the next near miss (0 = no combo). */
+  get comboTimeLeft(): number {
+    return Math.max(0, this.comboTimer);
+  }
+
+  /** Combo timer as a 0..1 fraction of the window (HUD bar). */
+  get comboTimerFraction(): number {
+    return this.comboTimer > 0
+      ? Math.min(1, this.comboTimer / CONFIG.nearMiss.comboWindowSeconds)
+      : 0;
+  }
+
+  /**
+   * A clean overtake keeps the chain alive a little longer without
+   * raising it: timer becomes at least `seconds` (never shortened).
+   * Only near misses increment the multiplier.
+   */
+  refreshCombo(seconds: number): void {
+    if (this.combo > 0 && this.comboTimer > 0) {
+      this.comboTimer = Math.max(this.comboTimer, seconds);
+    }
+  }
+
+  /** Contact with a vehicle voids any pass in progress against it. */
+  invalidate(vehicle: NearMissVehicle): void {
+    const track = this.tracks.get(vehicle);
+    if (track) {
+      track.armed = false;
+      track.locked = true;
+    }
   }
 
   /**
@@ -178,7 +214,7 @@ export class NearMissSystem {
           relative >= cfg.minRelativeSpeedMs &&
           player.speedMs >= cfg.minPlayerSpeedMs
         ) {
-          const event = this.award(clearance, relative);
+          const event = this.award(vehicle, clearance, relative);
           if (!best || event.points > best.points) best = event;
         }
       }
@@ -186,7 +222,7 @@ export class NearMissSystem {
     return best;
   }
 
-  private award(clearance: number, relativeSpeedMs: number): NearMissEvent {
+  private award(vehicle: NearMissVehicle, clearance: number, relativeSpeedMs: number): NearMissEvent {
     const cfg = CONFIG.nearMiss;
     this.combo = this.comboTimer > 0
       ? Math.min(cfg.maxCombo, this.combo + 1)
@@ -204,6 +240,7 @@ export class NearMissSystem {
     this.totalPoints += points;
     return {
       id: ++this.eventSeq,
+      vehicle,
       points,
       combo: this.combo,
       clearanceM: clearance,

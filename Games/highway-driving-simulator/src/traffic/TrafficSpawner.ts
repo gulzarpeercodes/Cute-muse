@@ -228,7 +228,9 @@ export class TrafficSpawner {
       let targetSpeed = mid +
         ((minSpeed + Math.random() * (maxSpeed - minSpeed)) - mid) *
         this.settings.speedSpread;
-      targetSpeed = Math.min(maxSpeed * 1.03, Math.max(minSpeed * 0.95, targetSpeed));
+      // Difficulty profile: easy traffic cruises calmer, hard faster.
+      targetSpeed *= this.settings.trafficSpeedFactor;
+      targetSpeed = Math.min(maxSpeed * 1.08, Math.max(minSpeed * 0.9, targetSpeed));
       // Left lanes flow faster: don't spawn a crawler in the fast lane.
       const laneFloor = [16, 19, 22, 25, 28][lane] ?? minSpeed;
       targetSpeed = Math.max(targetSpeed, Math.min(laneFloor, maxSpeed));

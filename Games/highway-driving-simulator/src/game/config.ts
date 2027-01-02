@@ -122,14 +122,17 @@ export const CONFIG = {
       easy: {
         targetCount: 14, spawnGapMargin: 30, followGapMultiplier: 1.3,
         laneChangeRate: 0.55, speedSpread: 0.75,
+        scoreMultiplier: 1, trafficSpeedFactor: 0.94,
       },
       medium: {
         targetCount: 26, spawnGapMargin: 19, followGapMultiplier: 1.0,
         laneChangeRate: 1.0, speedSpread: 1.0,
+        scoreMultiplier: 2, trafficSpeedFactor: 1.0,
       },
       hard: {
         targetCount: 38, spawnGapMargin: 13, followGapMultiplier: 0.78,
         laneChangeRate: 1.5, speedSpread: 1.18,
+        scoreMultiplier: 3, trafficSpeedFactor: 1.07,
       },
     },
     /** Hard cap on pooled traffic vehicles (mobile performance guard). */
@@ -152,6 +155,49 @@ export const CONFIG = {
    * Near-miss scoring (see src/game/NearMissSystem.ts for the rules):
    * reward close, fast passes through traffic — the No Hesi loop.
    */
+  /**
+   * Milestone 04 scoring (see src/game/ScoringSystem.ts). All values
+   * are BASE points; the difficulty score multiplier (easy x1,
+   * medium x2, hard x3, in traffic.presets) is applied in exactly
+   * one place inside ScoringSystem, so HUD, popups, breakdown and
+   * records always agree.
+   */
+  scoring: {
+    /** Base points per metre of forward travel. */
+    distancePointsPerMetre: 1,
+    /** High-speed bonus starts above this speed (km/h)... */
+    speedBonusThresholdKmh: 100,
+    /** ...earning this many base points per second per km/h above it
+     *  (at 195 km/h: ~57 pts/s on top of distance points). */
+    speedBonusPerKmhSecond: 0.6,
+    /** Clean overtake base points (near-miss passes earn the larger
+     *  near-miss award instead — never both for one pass). */
+    overtakePoints: 25,
+    /** Overtake needs at least this player speed (m/s ≈ 60 km/h)... */
+    overtakeMinPlayerSpeedMs: 16.7,
+    /** ...this closing speed (m/s ≈ 11 km/h)... */
+    overtakeMinRelativeSpeedMs: 3,
+    /** ...and a pass within this centre-to-centre lateral distance
+     *  (m): adjacent-lane passes (3.6 m) count, two lanes away
+     *  (7.2 m) do not. */
+    overtakeMaxLateralM: 5.4,
+    /** Driving streak: hold at least this speed (km/h)... */
+    streakSpeedKmh: 140,
+    /** ...dropping below this (km/h) breaks it (hysteresis)... */
+    streakBreakKmh: 125,
+    /** ...for this many seconds per milestone... */
+    streakMilestoneSeconds: 5,
+    /** ...worth this many base points, +25 per consecutive milestone
+     *  (50, 75, 100, ... capped at streakMaxMilestonePoints). */
+    streakBasePoints: 50,
+    streakMaxMilestonePoints: 125,
+    /** Combo also resets after this long below near-miss speed. */
+    comboLowSpeedResetSeconds: 2,
+    /** A clean overtake refreshes the combo timer to at least this
+     *  many seconds (only near misses raise the multiplier). */
+    comboOvertakeRefreshSeconds: 3,
+  },
+
   nearMiss: {
     /** Max mirror-to-mirror lateral clearance (m) that still counts. */
     maxClearanceM: 1.15,
@@ -184,6 +230,11 @@ export interface DensitySettings {
   followGapMultiplier: number;
   laneChangeRate: number;
   speedSpread: number;
+  /** Milestone 04: every point earned on this difficulty is scaled
+   *  by this (easy x1 / medium x2 / hard x3). */
+  scoreMultiplier: number;
+  /** Scales traffic target speeds (easy calmer, hard faster). */
+  trafficSpeedFactor: number;
 }
 export type DensityPresetName = keyof typeof CONFIG.traffic.presets;
 

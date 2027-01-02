@@ -157,8 +157,9 @@ body,
   top: 16px;
   right: 22px;
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
   padding: 10px 22px 10px 26px;
   background: var(--panel);
   backdrop-filter: blur(8px);
@@ -1048,7 +1049,8 @@ body,
 }
 
 .difficulty-count {
-  font-size: 12px;
+  font-size: 11px;
+  white-space: nowrap;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1218,4 +1220,207 @@ body,
   .gameover-stats > div:first-child dd {
     font-size: 28px;
   }
+}
+
+/* ------------------------------------------------ Milestone 04 HUD */
+
+.hud-score-main {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.hud-score-sub {
+  display: flex;
+  gap: 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-score-sub span + span {
+  border-left: 1px solid rgba(255, 255, 255, 0.25);
+  padding-left: 12px;
+}
+
+/* Prominent combo plate, top-centre, with chain-timer bar. */
+.hud-combo {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%) skewX(-8deg);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 20px 10px;
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  border-bottom: 3px solid var(--accent-hot);
+  color: var(--text);
+  pointer-events: none;
+}
+
+.hud-combo-label {
+  font-family: var(--display-font);
+  font-size: 12px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent-hot);
+}
+
+.hud-combo-value {
+  display: inline-block;
+  font-family: var(--display-font);
+  font-size: 30px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  color: var(--accent);
+  animation: score-pop 300ms ease;
+}
+
+.hud-combo-bar {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 4px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.hud-combo-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent-hot);
+  transition: width 90ms linear;
+}
+
+/* Near-miss popup sits below the combo plate now. */
+.near-miss { top: 84px; }
+.contact-plate { top: 142px; }
+
+/* Speed streak indicator under the score panel. */
+.hud-streak {
+  position: absolute;
+  top: 92px;
+  right: 22px;
+  padding: 4px 16px 4px 18px;
+  background: var(--panel-soft);
+  clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  color: var(--accent);
+  font-family: var(--display-font);
+  font-size: 13px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.streak-popup {
+  position: absolute;
+  top: 142px;
+  left: 50%;
+  transform: translateX(-50%) skewX(-8deg);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 20px;
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+  clip-path: polygon(11px 0, 100% 0, calc(100% - 11px) 100%, 0 100%);
+  border-bottom: 3px solid var(--accent-hot);
+  color: var(--text);
+  pointer-events: none;
+  animation: near-miss-pop 2.2s ease forwards;
+}
+
+.streak-popup-label {
+  font-family: var(--display-font);
+  font-size: 12px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent-hot);
+}
+
+.streak-popup-points {
+  font-family: var(--display-font);
+  font-size: 24px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+}
+
+/* Results: 9 stat plates + breakdown + records lines. */
+.gameover-card { max-width: 560px; }
+.gameover-stats { margin-top: 20px; gap: 8px; }
+.gameover-stats > div { padding: 10px 6px 9px; }
+.gameover-stats dd { font-size: 25px; }
+.gameover-stats > div:first-child dd { font-size: 32px; }
+
+.gameover-breakdown {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.breakdown-item strong {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.gameover-records {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.menu-records {
+  margin-top: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.menu-records strong { color: var(--accent); }
+
+/* Touch / small screens: keep combo clear of the top buttons and the
+   score sub-line compact; steering (left) and pedals (right) stay
+   unobstructed — everything new lives top-centre / top-right. */
+.touch-ui .hud-combo { top: calc(64px + env(safe-area-inset-top)); padding: 5px 16px 9px; }
+.touch-ui .hud-combo-value { font-size: 24px; }
+.touch-ui .near-miss { top: calc(122px + env(safe-area-inset-top)); }
+.touch-ui .streak-popup { top: calc(172px + env(safe-area-inset-top)); }
+.touch-ui .contact-plate { top: calc(172px + env(safe-area-inset-top)); }
+.touch-ui .hud-streak { top: calc(76px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); font-size: 11.5px; }
+.touch-ui .hud-score-sub { font-size: 11px; gap: 8px; }
+.touch-ui .hud-score-sub span + span { padding-left: 8px; }
+
+@media (max-height: 500px) {
+  .menu-records { margin-top: 8px; font-size: 12px; }
+  .gameover-stats { margin-top: 12px; }
+  .gameover-stats > div { padding: 7px 4px 6px; }
+  .gameover-stats dd { font-size: 20px; }
+  .gameover-stats > div:first-child dd { font-size: 26px; }
+  .gameover-breakdown { margin-top: 9px; font-size: 11.5px; }
+  .gameover-actions { margin-top: 14px; }
+}
+
+@media (max-width: 560px) {
+  .gameover-stats dd { font-size: 19px; }
+  .gameover-stats > div:first-child dd { font-size: 24px; }
+  .hud-combo-value { font-size: 24px; }
 }

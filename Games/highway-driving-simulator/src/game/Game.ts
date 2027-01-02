@@ -7,13 +7,14 @@ import { CameraRig } from '../camera/CameraRig';
 import { GameState, HudSnapshot } from './GameState';
 import { clamp } from '../utils/math';
 import { PLAYER_LENGTH, PLAYER_WIDTH, TrafficSystem } from '../traffic/TrafficSystem';
-import { NearMissEvent, NearMissSystem } from './NearMissSystem';
+import { ScoringSystem, ScoredNearMiss, StreakEvent } from './ScoringSystem';
 import { ImpactSound } from './ImpactSound';
 import {
   Difficulty,
   DifficultyData,
+  difficultyScoreMultiplier,
   loadDifficultyData,
-  recordBest,
+  recordRun,
   saveDifficultyData,
 } from './difficulty';
 
@@ -36,9 +37,13 @@ export class Game {
   private vehicle: VehicleController | null = null;
   /** Milestone 02 AI traffic (kinematic, pooled). Public for tests/debug. */
   traffic: TrafficSystem | null = null;
-  /** Near-miss scoring (public for tests/debug). */
-  readonly nearMiss = new NearMissSystem();
-  private lastNearMiss: NearMissEvent | null = null;
+  /** Milestone 04 scoring: distance/speed/overtake/near-miss/streak,
+   *  difficulty multiplier applied inside. Public for tests/debug. */
+  readonly scoring = new ScoringSystem();
+  /** Near-miss subsystem (alias of scoring.nearMiss, for tests). */
+  readonly nearMiss = this.scoring.nearMiss;
+  private lastNearMiss: ScoredNearMiss | null = null;
+  private lastStreak: StreakEvent | null = null;
   private readonly impactSound = new ImpactSound();
   private lastContact: { id: number; severity: 'minor' | 'moderate' | 'heavy' } | null = null;
   private gameOverReason: 'boundary' | 'traffic' = 'boundary';
@@ -47,6 +52,9 @@ export class Game {
   /** Difficulty the current / just-finished run uses. */
   runDifficulty: Difficulty = this.difficultyData.difficulty;
   private newBest = false;
+  private newOverallBest = false;
+  /** Smoothed speedometer value (km/h) so the readout doesn't jitter. */
+  private displaySpeedKmh = 0;
 
   private rafId = 0;
   private lastTime = 0;
@@ -72,6 +80,10 @@ export class Game {
   }
 
   async init(): Promise<void> {
+    // Write back immediately so a v1->v2 records migration (best
+    // scaling) is persisted exactly once, even if the player never
+    // changes difficulty or finishes a run this session.
+    saveDifficultyData(this.difficultyData);
     this.physics = await PhysicsWorld.create();
     this.environment.registerColliders(this.physics);
     this.vehicle = new VehicleController(
@@ -84,6 +96,7 @@ export class Game {
     this.renderer.scene.add(this.traffic.group);
     // Menu backdrop traffic already runs at the saved difficulty.
     this.traffic.setDensity(this.difficultyData.difficulty);
+    this.scoring.reset(difficultyScoreMultiplier(this.runDifficulty));
     this.traffic.reset(this.state.vehicle);
     this.cameraRig.snapTo(this.state.vehicle);
     this.state.phase = this.demoMode ? 'driving' : 'menu';
@@ -121,12 +134,19 @@ export class Game {
   private applySelectedDifficulty(): void {
     this.runDifficulty = this.difficultyData.difficulty;
     this.newBest = false;
+    this.newOverallBest = false;
     this.traffic?.setDensity(this.runDifficulty);
+    // Fresh scoring at this difficulty's multiplier.
+    this.scoring.reset(difficultyScoreMultiplier(this.runDifficulty));
+    this.lastNearMiss = null;
+    this.lastStreak = null;
+    this.syncRunStats();
   }
 
   startDriving(): void {
     this.input.resetTouch();
     if (this.state.phase === 'menu') {
+      this.state.resetRun();
       this.applySelectedDifficulty();
       // Fresh traffic distribution for the run (menu traffic was ambient).
       this.traffic?.reset(this.state.vehicle);
@@ -145,8 +165,6 @@ export class Game {
     this.vehicle.controlsEnabled = true;
     this.vehicle.resetToStart();
     this.state.resetRun();
-    this.nearMiss.reset();
-    this.lastNearMiss = null;
     this.lastContact = null;
     // Restart keeps the selected difficulty (including a change made
     // from the pause menu, which applies from this run).
@@ -164,10 +182,12 @@ export class Game {
     this.vehicle.controlsEnabled = true;
     this.vehicle.resetToStart();
     this.state.resetRun();
-    this.nearMiss.reset();
+    this.scoring.reset(difficultyScoreMultiplier(this.difficultyData.difficulty));
     this.lastNearMiss = null;
+    this.lastStreak = null;
     this.lastContact = null;
     this.newBest = false;
+    this.newOverallBest = false;
     this.traffic?.setDensity(this.difficultyData.difficulty);
     this.traffic?.reset(this.state.vehicle);
     this.cameraRig.snapTo(this.state.vehicle);
@@ -207,13 +227,20 @@ export class Game {
     if (this.state.phase !== 'driving' || !this.vehicle) return;
     this.gameOverReason = reason;
     this.state.phase = 'gameover';
-    // Best score/distance for this run's difficulty only.
-    this.newBest = recordBest(
-      this.difficultyData,
-      this.runDifficulty,
-      this.state.run.score,
-      this.state.run.distanceM,
-    );
+    // Freeze scoring first: no points may accrue after game over.
+    this.scoring.finish();
+    this.syncRunStats();
+    // Per-difficulty best + lifetime records, exactly once per run.
+    const recorded = recordRun(this.difficultyData, this.runDifficulty, {
+      score: this.state.run.score,
+      distanceM: this.state.run.distanceM,
+      maxSpeedKmh: this.state.run.maxSpeedKmh,
+      bestCombo: this.state.run.bestCombo,
+      nearMissCount: this.state.run.nearMissCount,
+      overtakeCount: this.state.run.overtakeCount,
+    });
+    this.newBest = recorded.newBest;
+    this.newOverallBest = recorded.newOverallBest;
     saveDifficultyData(this.difficultyData);
     // Touch controls stop immediately; nothing may stay stuck on.
     this.input.resetTouch();
@@ -288,6 +315,9 @@ export class Game {
       const contact = this.traffic.update(dt, this.state.vehicle, this.state.phase === 'driving');
       if (contact) {
         this.lastContact = { id: contact.id, severity: contact.info.severity };
+        // ANY traffic contact (even a scrape) resets combo + streak
+        // and voids the pass against that vehicle.
+        this.scoring.notifyContact(contact.vehicle);
         const strength =
           contact.info.severity === 'heavy' ? 1 :
           contact.info.severity === 'moderate' ? 0.55 : 0.28;
@@ -308,13 +338,14 @@ export class Game {
           contact.vehicle.nudgeVelocity +=
             (contact.info.normalLateral >= 0 ? 1 : -1) *
             (contact.info.severity === 'moderate' ? 0.9 : 0.5);
-          if (contact.info.severity === 'moderate') this.nearMiss.resetCombo();
         }
         this.emitHud();
       }
-      if (this.state.phase === 'driving') {
-        // Near-miss scoring: only while driving, never on a crash frame.
-        const event = this.nearMiss.update(
+      if (this.state.phase === 'driving' && !contact) {
+        // Pass scoring (near miss + clean overtake): only while
+        // driving, never on a contact frame — a collision can never
+        // also pay out as a pass.
+        const passes = this.scoring.updatePasses(
           dt,
           {
             roadDistance: this.state.vehicle.roadDistance,
@@ -326,11 +357,9 @@ export class Game {
           this.traffic.vehicles,
           this.traffic.loopLength,
         );
-        if (event) {
-          this.lastNearMiss = event;
-          this.state.run.score += event.points;
-          this.state.run.nearMissCount = this.nearMiss.count;
-          this.state.run.bestCombo = this.nearMiss.bestCombo;
+        if (passes.nearMiss || passes.overtakesCompleted > 0) {
+          if (passes.nearMiss) this.lastNearMiss = passes.nearMiss;
+          this.syncRunStats();
           this.emitHud(); // popup immediately, not on the 15 Hz tick
         }
       }
@@ -348,21 +377,42 @@ export class Game {
     }
   }
 
-  /** Score = 1 pt per metre + bonus for sustained speed over 100 km/h. */
+  /** Driving accrual via ScoringSystem (dt-scaled, multiplier inside). */
   private updateRunStats(dt: number): void {
-    const speedMs = Math.abs(this.state.vehicle.speedMs);
-    const speedKmh = speedMs * 3.6;
+    const streak = this.scoring.updateDriving(dt, this.state.vehicle.speedMs);
+    if (streak) {
+      this.lastStreak = streak;
+      this.emitHud();
+    }
+    this.syncRunStats();
+  }
+
+  /** Mirror ScoringSystem stats into GameState.run for HUD/results. */
+  private syncRunStats(): void {
     const run = this.state.run;
-    run.distanceM += speedMs * dt;
-    run.score += speedMs * dt + Math.max(0, speedKmh - 100) * 0.06 * dt * 10;
-    if (speedKmh > run.maxSpeedKmh) run.maxSpeedKmh = speedKmh;
+    run.score = this.scoring.score;
+    run.distanceM = this.scoring.distanceM;
+    run.maxSpeedKmh = this.scoring.maxSpeedKmh;
+    run.averageSpeedKmh = this.scoring.averageSpeedKmh;
+    run.elapsedSeconds = this.scoring.elapsedSeconds;
+    run.nearMissCount = this.scoring.nearMissCount;
+    run.overtakeCount = this.scoring.overtakeCount;
+    run.bestCombo = this.scoring.bestCombo;
+    run.breakdown = { ...this.scoring.breakdown };
   }
 
   private emitHud(): void {
     const speed = this.state.vehicle.speedMs;
+    // Smooth the speedometer (fast attack, no jitter); the exact
+    // physics speed still drives scoring/records.
+    const targetKmh = Math.abs(speed) * 3.6;
+    this.displaySpeedKmh += (targetKmh - this.displaySpeedKmh) * 0.45;
+    if (Math.abs(targetKmh - this.displaySpeedKmh) < 0.4) {
+      this.displaySpeedKmh = targetKmh;
+    }
     this.onHud({
       phase: this.state.phase,
-      speedKmh: Math.round(Math.abs(speed) * 3.6),
+      speedKmh: this.displaySpeedKmh,
       gear: speed > 0.3 ? 'D' : speed < -0.3 ? 'R' : 'N',
       fps: Math.round(this.fpsSmoothed),
       score: Math.floor(this.state.run.score),
@@ -370,7 +420,7 @@ export class Game {
       maxSpeedKmh: Math.round(this.state.run.maxSpeedKmh),
       gameOverReason: this.gameOverReason,
       nearMissId: this.lastNearMiss?.id ?? 0,
-      nearMissPoints: this.lastNearMiss?.points ?? 0,
+      nearMissPoints: this.lastNearMiss?.finalPoints ?? 0,
       nearMissCombo: this.lastNearMiss?.combo ?? 0,
       nearMissCount: this.state.run.nearMissCount,
       bestCombo: this.state.run.bestCombo,
@@ -380,6 +430,24 @@ export class Game {
       newBest: this.newBest,
       contactId: this.lastContact?.id ?? 0,
       contactSeverity: this.lastContact?.severity ?? null,
+      scoreMultiplier: difficultyScoreMultiplier(this.runDifficulty),
+      combo: this.scoring.currentCombo,
+      comboTimerFraction: this.scoring.comboTimerFraction,
+      streakSeconds: Math.floor(this.scoring.streakSeconds),
+      streakId: this.lastStreak?.id ?? 0,
+      streakPoints: this.lastStreak?.points ?? 0,
+      streakEventSeconds: this.lastStreak?.streakSeconds ?? 0,
+      overtakeCount: this.state.run.overtakeCount,
+      averageSpeedKmh: Math.round(this.state.run.averageSpeedKmh),
+      breakdown: {
+        distance: Math.floor(this.state.run.breakdown.distance),
+        speed: Math.floor(this.state.run.breakdown.speed),
+        overtake: Math.floor(this.state.run.breakdown.overtake),
+        nearMiss: Math.floor(this.state.run.breakdown.nearMiss),
+        streak: Math.floor(this.state.run.breakdown.streak),
+      },
+      records: this.difficultyData.records,
+      newOverallBest: this.newOverallBest,
     });
   }
 

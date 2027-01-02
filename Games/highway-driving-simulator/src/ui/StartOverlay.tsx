@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CONFIG } from '../game/config';
-import type { BestRecord, Difficulty } from '../game/difficulty';
+import type { BestRecord, Difficulty, PlayerRecords } from '../game/difficulty';
 import type { ControlSettings } from '../input/controlSettings';
 import { DifficultySelector } from './DifficultySelector';
 import { SettingsPanel } from './SettingsPanel';
@@ -14,6 +14,7 @@ interface Props {
   difficulty: Difficulty;
   runDifficulty: Difficulty;
   bests: Record<Difficulty, BestRecord>;
+  records: PlayerRecords;
   onDifficultyChange: (difficulty: Difficulty) => void;
   onStart: () => void;
   onMainMenu: () => void;
@@ -30,6 +31,7 @@ export function StartOverlay({
   difficulty,
   runDifficulty,
   bests,
+  records,
   onDifficultyChange,
   onStart,
   onMainMenu,
@@ -54,6 +56,18 @@ export function StartOverlay({
             disabled={loading}
             onChange={onDifficultyChange}
           />
+        )}
+
+        {!showSettings && !paused && records.highestScore > 0 && (
+          <p className="menu-records">
+            Records: <strong>{records.highestScore.toLocaleString()} pts</strong>
+            {' · '}
+            {records.longestDistanceM < 1000
+              ? `${records.longestDistanceM} m`
+              : `${(records.longestDistanceM / 1000).toFixed(2)} km`}
+            {records.highestSpeedKmh > 0 && ` · top ${records.highestSpeedKmh} km/h`}
+            {records.highestCombo > 0 && ` · combo x${records.highestCombo}`}
+          </p>
         )}
 
         {!showSettings &&

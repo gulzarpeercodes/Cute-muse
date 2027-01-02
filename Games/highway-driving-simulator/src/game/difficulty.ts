@@ -1,19 +1,36 @@
 import { CONFIG, DensityPresetName } from './config';
 
 /**
- * Difficulty selection: Easy / Medium / Hard map 1:1 onto the traffic
- * density presets in config (vehicle count, gaps, lane-change rate,
- * speed spread). Scoring is identical on every difficulty — instead,
- * best score/distance are kept separately per difficulty so runs are
- * only ever compared like-for-like.
+ * Difficulty selection + local progression (Milestone 04).
  *
- * Persisted in localStorage under one key:
- *   { difficulty: 'medium',
- *     bests: { easy: {score, distanceM}, medium: {...}, hard: {...} } }
- * Parsing is defensive: missing/corrupt/invalid data falls back to
- * Medium with empty bests, and a legacy flat best ({bestScore,
- * bestDistanceM} or a bare difficulty string) migrates to Medium —
- * the density every run used before this menu existed.
+ * Easy / Medium / Hard are configurable profiles in config
+ * (traffic.presets): vehicle count, spawn/following gaps, lane-change
+ * rate, speed spread, traffic speed factor AND the score multiplier
+ * (easy x1 / medium x2 / hard x3). Difficulty therefore changes the
+ * actual traffic, not just the points.
+ *
+ * Persisted in localStorage under one versioned key:
+ *   { version: 2, difficulty: 'medium',
+ *     bests: { easy: {score, distanceM}, medium: {...}, hard: {...} },
+ *     records: { highestScore, longestDistanceM, highestSpeedKmh,
+ *                highestCombo, totalNearMisses, totalOvertakes,
+ *                totalRuns } }
+ *
+ * Migration: version 1 (no version field) stored UNMULTIPLIED bests.
+ * On first load under v2 the stored Medium best is scaled x2 and the
+ * Hard best x3 exactly once, so an old record keeps the same value
+ * relative to new multiplied scoring (a 9,558 Hard best becomes
+ * 28,674 — the score that same run would earn today). Easy is x1 and
+ * unchanged. The migrated data is written back with version: 2, so
+ * re-loading never scales twice. Overall records are seeded from the
+ * migrated bests. Legacy shapes (bare difficulty string, flat
+ * {bestScore, bestDistanceM} from before difficulties existed) still
+ * migrate: flat bests were Medium-density unmultiplied runs, so they
+ * land in Medium and scale x2 like other v1 Medium bests.
+ *
+ * This module is the local-records boundary: a future account /
+ * leaderboard layer can sync DifficultyData without touching scoring
+ * or UI. No fake online leaderboard is shown anywhere.
  */
 
 export type Difficulty = DensityPresetName;
@@ -29,9 +46,14 @@ export const DIFFICULTY_META: Record<
   hard: { label: 'Hard', description: 'Heavy traffic, tight gaps' },
 };
 
-/** Vehicles kept on the road for a difficulty (from the density preset). */
+/** Vehicles kept on the road for a difficulty (from the profile). */
 export function difficultyVehicleCount(difficulty: Difficulty): number {
   return CONFIG.traffic.presets[difficulty].targetCount;
+}
+
+/** Score multiplier for a difficulty (easy x1 / medium x2 / hard x3). */
+export function difficultyScoreMultiplier(difficulty: Difficulty): number {
+  return CONFIG.traffic.presets[difficulty].scoreMultiplier;
 }
 
 export interface BestRecord {
@@ -39,19 +61,44 @@ export interface BestRecord {
   distanceM: number;
 }
 
+/** Lifetime local records across all difficulties. */
+export interface PlayerRecords {
+  highestScore: number;
+  longestDistanceM: number;
+  highestSpeedKmh: number;
+  highestCombo: number;
+  totalNearMisses: number;
+  totalOvertakes: number;
+  totalRuns: number;
+}
+
 export interface DifficultyData {
+  version: 2;
   difficulty: Difficulty;
   bests: Record<Difficulty, BestRecord>;
+  records: PlayerRecords;
 }
 
 export const DIFFICULTY_STORAGE_KEY = 'highway.difficulty.v1';
 
 const emptyBest = (): BestRecord => ({ score: 0, distanceM: 0 });
 
+const emptyRecords = (): PlayerRecords => ({
+  highestScore: 0,
+  longestDistanceM: 0,
+  highestSpeedKmh: 0,
+  highestCombo: 0,
+  totalNearMisses: 0,
+  totalOvertakes: 0,
+  totalRuns: 0,
+});
+
 export function defaultDifficultyData(): DifficultyData {
   return {
+    version: 2,
     difficulty: 'medium',
     bests: { easy: emptyBest(), medium: emptyBest(), hard: emptyBest() },
+    records: emptyRecords(),
   };
 }
 
@@ -74,7 +121,21 @@ function parseBest(value: unknown): BestRecord {
   };
 }
 
-/** Parse a stored value of any shape into clean difficulty data. */
+function parseRecords(value: unknown): PlayerRecords {
+  const records = emptyRecords();
+  if (!value || typeof value !== 'object') return records;
+  const record = value as Record<string, unknown>;
+  records.highestScore = Math.floor(saneNumber(record.highestScore));
+  records.longestDistanceM = Math.floor(saneNumber(record.longestDistanceM));
+  records.highestSpeedKmh = Math.floor(saneNumber(record.highestSpeedKmh));
+  records.highestCombo = Math.floor(saneNumber(record.highestCombo));
+  records.totalNearMisses = Math.floor(saneNumber(record.totalNearMisses));
+  records.totalOvertakes = Math.floor(saneNumber(record.totalOvertakes));
+  records.totalRuns = Math.floor(saneNumber(record.totalRuns));
+  return records;
+}
+
+/** Parse a stored value of any shape into clean, current-version data. */
 export function parseDifficultyData(raw: string | null): DifficultyData {
   const data = defaultDifficultyData();
   if (!raw) return data;
@@ -110,6 +171,26 @@ export function parseDifficultyData(raw: string | null): DifficultyData {
   if (legacyDistance > data.bests.medium.distanceM) {
     data.bests.medium.distanceM = Math.floor(legacyDistance);
   }
+
+  const version = typeof record.version === 'number' ? record.version : 1;
+  if (version >= 2) {
+    data.records = parseRecords(record.records);
+  } else {
+    // v1 -> v2 migration (exactly once; the result is saved back as
+    // version 2): scale unmultiplied bests to today's multiplied
+    // scoring so old records keep their value. Easy is x1.
+    data.bests.medium.score *= difficultyScoreMultiplier('medium');
+    data.bests.hard.score *= difficultyScoreMultiplier('hard');
+    // Seed overall records from what we know about past runs.
+    data.records.highestScore = Math.max(
+      data.bests.easy.score, data.bests.medium.score, data.bests.hard.score,
+    );
+    data.records.longestDistanceM = Math.max(
+      data.bests.easy.distanceM,
+      data.bests.medium.distanceM,
+      data.bests.hard.distanceM,
+    );
+  }
   return data;
 }
 
@@ -132,6 +213,50 @@ export function recordBest(
   if (cleanScore > best.score) best.score = cleanScore;
   if (cleanDistance > best.distanceM) best.distanceM = cleanDistance;
   return isNewBest;
+}
+
+/** Stats of a finished run, as recorded into progression. */
+export interface FinishedRun {
+  score: number;
+  distanceM: number;
+  maxSpeedKmh: number;
+  bestCombo: number;
+  nearMissCount: number;
+  overtakeCount: number;
+}
+
+export interface RecordRunResult {
+  /** New best score for the run's difficulty. */
+  newBest: boolean;
+  /** New highest score across all difficulties. */
+  newOverallBest: boolean;
+}
+
+/**
+ * Record a finished run into per-difficulty bests + lifetime records.
+ * Call exactly once per run (at game over); restarting never touches
+ * records.
+ */
+export function recordRun(
+  data: DifficultyData,
+  difficulty: Difficulty,
+  run: FinishedRun,
+): RecordRunResult {
+  const newBest = recordBest(data, difficulty, run.score, run.distanceM);
+  const records = data.records;
+  const cleanScore = Math.floor(saneNumber(run.score));
+  const newOverallBest = cleanScore > 0 && cleanScore > records.highestScore;
+  if (cleanScore > records.highestScore) records.highestScore = cleanScore;
+  const distance = Math.floor(saneNumber(run.distanceM));
+  if (distance > records.longestDistanceM) records.longestDistanceM = distance;
+  const speed = Math.floor(saneNumber(run.maxSpeedKmh));
+  if (speed > records.highestSpeedKmh) records.highestSpeedKmh = speed;
+  const combo = Math.floor(saneNumber(run.bestCombo));
+  if (combo > records.highestCombo) records.highestCombo = combo;
+  records.totalNearMisses += Math.floor(saneNumber(run.nearMissCount));
+  records.totalOvertakes += Math.floor(saneNumber(run.overtakeCount));
+  records.totalRuns += 1;
+  return { newBest, newOverallBest };
 }
 
 interface StorageLike {

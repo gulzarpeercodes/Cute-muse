@@ -46,6 +46,21 @@ export default function App() {
     newBest: false,
     contactId: 0,
     contactSeverity: null,
+    scoreMultiplier: 2,
+    combo: 0,
+    comboTimerFraction: 0,
+    streakSeconds: 0,
+    streakId: 0,
+    streakPoints: 0,
+    streakEventSeconds: 0,
+    overtakeCount: 0,
+    averageSpeedKmh: 0,
+    breakdown: { distance: 0, speed: 0, overtake: 0, nearMiss: 0, streak: 0 },
+    records: {
+      highestScore: 0, longestDistanceM: 0, highestSpeedKmh: 0,
+      highestCombo: 0, totalNearMisses: 0, totalOvertakes: 0, totalRuns: 0,
+    },
+    newOverallBest: false,
   });
   const [settings, setSettings] = useState<ControlSettings>(loadControlSettings);
   const [coarsePointer, setCoarsePointer] = useState(isCoarsePointer);
@@ -140,6 +155,7 @@ export default function App() {
           difficulty={hud.selectedDifficulty}
           runDifficulty={hud.runDifficulty}
           bests={hud.bests}
+          records={hud.records}
           onDifficultyChange={handleDifficultyChange}
           onStart={handleStart}
           onMainMenu={handleMainMenu}

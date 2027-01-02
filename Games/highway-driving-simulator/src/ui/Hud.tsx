@@ -1,7 +1,7 @@
 import type { HudSnapshot } from '../game/GameState';
 import { DIFFICULTY_META } from '../game/difficulty';
 
-/** In-game HUD: score panel, speedometer, gear and a small FPS readout. */
+/** In-game HUD: score panel, combo, streak, speedometer, FPS. */
 export function Hud({ hud }: { hud: HudSnapshot }) {
   const speedRatio = Math.min(hud.speedKmh / 220, 1);
   const fast = hud.speedKmh >= 150;
@@ -10,23 +10,50 @@ export function Hud({ hud }: { hud: HudSnapshot }) {
       <div className="hud-top-left">
         <span className="hud-logo">HIGHWAY</span>
         <span className="hud-difficulty">
-          {DIFFICULTY_META[hud.runDifficulty].label}
+          {DIFFICULTY_META[hud.runDifficulty].label} · {hud.scoreMultiplier}x
         </span>
         <span className="hud-fps">{hud.fps} FPS</span>
       </div>
 
       <div className="hud-score">
-        <span className="hud-score-label">Score</span>
-        {/* key remounts every 100 pts so the pop animation replays */}
-        <span className="hud-score-value" key={Math.floor(hud.score / 100)}>
-          {hud.score.toLocaleString()}
-        </span>
-        <span className="hud-distance">
-          {hud.distanceM < 1000
-            ? `${hud.distanceM} m`
-            : `${(hud.distanceM / 1000).toFixed(2)} km`}
-        </span>
+        <div className="hud-score-main">
+          <span className="hud-score-label">Score</span>
+          {/* key remounts every 100 pts so the pop animation replays */}
+          <span className="hud-score-value" key={Math.floor(hud.score / 100)}>
+            {hud.score.toLocaleString()}
+          </span>
+        </div>
+        <div className="hud-score-sub">
+          <span>
+            {hud.distanceM < 1000
+              ? `${hud.distanceM} m`
+              : `${(hud.distanceM / 1000).toFixed(2)} km`}
+          </span>
+          <span>Top {hud.maxSpeedKmh} km/h</span>
+          <span>{hud.overtakeCount} overtakes</span>
+        </div>
       </div>
+
+      {hud.phase === 'driving' && hud.combo > 0 && (
+        <div className="hud-combo">
+          <span className="hud-combo-label">Combo</span>
+          <span className="hud-combo-value" key={hud.combo}>
+            x{hud.combo}
+          </span>
+          <span className="hud-combo-bar">
+            <span
+              className="hud-combo-bar-fill"
+              style={{ width: `${hud.comboTimerFraction * 100}%` }}
+            />
+          </span>
+        </div>
+      )}
+
+      {hud.phase === 'driving' && hud.streakSeconds >= 2 && (
+        <div className="hud-streak">
+          Speed streak {hud.streakSeconds}s
+        </div>
+      )}
 
       {hud.nearMissId > 0 && (
         <div className="near-miss" key={hud.nearMissId}>
@@ -35,6 +62,15 @@ export function Hud({ hud }: { hud: HudSnapshot }) {
           {hud.nearMissCombo > 1 && (
             <span className="near-miss-combo">Combo x{hud.nearMissCombo}</span>
           )}
+        </div>
+      )}
+
+      {hud.streakId > 0 && (
+        <div className="streak-popup" key={`streak-${hud.streakId}`}>
+          <span className="streak-popup-label">
+            {hud.streakEventSeconds}s streak
+          </span>
+          <span className="streak-popup-points">+{hud.streakPoints}</span>
         </div>
       )}
 
@@ -62,7 +98,7 @@ export function Hud({ hud }: { hud: HudSnapshot }) {
           />
         </div>
         <div className="speed-readout">
-          <span className="speed-value">{hud.speedKmh}</span>
+          <span className="speed-value">{Math.round(hud.speedKmh)}</span>
           <span className="speed-unit">km/h</span>
           <span className={`gear gear-${hud.gear.toLowerCase()}`}>{hud.gear}</span>
         </div>
