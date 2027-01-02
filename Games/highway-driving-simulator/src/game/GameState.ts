@@ -31,6 +31,10 @@ export interface RunStats {
   distanceM: number;
   /** Highest speed reached this run, km/h. */
   maxSpeedKmh: number;
+  /** Near misses scored this run. */
+  nearMissCount: number;
+  /** Best near-miss combo multiplier reached this run. */
+  bestCombo: number;
 }
 
 export class GameState {
@@ -44,13 +48,17 @@ export class GameState {
     lateralOffset: 0,
     grounded: true,
   };
-  readonly run: RunStats = { score: 0, distanceM: 0, maxSpeedKmh: 0 };
+  readonly run: RunStats = {
+    score: 0, distanceM: 0, maxSpeedKmh: 0, nearMissCount: 0, bestCombo: 0,
+  };
   elapsedSeconds = 0;
 
   resetRun(): void {
     this.run.score = 0;
     this.run.distanceM = 0;
     this.run.maxSpeedKmh = 0;
+    this.run.nearMissCount = 0;
+    this.run.bestCombo = 0;
     this.elapsedSeconds = 0;
   }
 }
@@ -66,4 +74,10 @@ export interface HudSnapshot {
   maxSpeedKmh: number;
   /** Why the run ended (shown on the game-over screen). */
   gameOverReason: 'boundary' | 'traffic';
+  /** Latest near-miss event (id 0 = none yet; HUD animates on id change). */
+  nearMissId: number;
+  nearMissPoints: number;
+  nearMissCombo: number;
+  nearMissCount: number;
+  bestCombo: number;
 }

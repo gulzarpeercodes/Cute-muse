@@ -6,7 +6,8 @@ import { InputManager } from '../input/InputManager';
 import { CameraRig } from '../camera/CameraRig';
 import { GameState, HudSnapshot } from './GameState';
 import { clamp } from '../utils/math';
-import { TrafficSystem } from '../traffic/TrafficSystem';
+import { PLAYER_LENGTH, PLAYER_WIDTH, TrafficSystem } from '../traffic/TrafficSystem';
+import { NearMissEvent, NearMissSystem } from './NearMissSystem';
 
 /**
  * Top-level game orchestration: builds the world, runs the fixed-timestep
@@ -27,6 +28,9 @@ export class Game {
   private vehicle: VehicleController | null = null;
   /** Milestone 02 AI traffic (kinematic, pooled). Public for tests/debug. */
   traffic: TrafficSystem | null = null;
+  /** Near-miss scoring (public for tests/debug). */
+  readonly nearMiss = new NearMissSystem();
+  private lastNearMiss: NearMissEvent | null = null;
   private gameOverReason: 'boundary' | 'traffic' = 'boundary';
 
   private rafId = 0;
@@ -99,6 +103,8 @@ export class Game {
     this.vehicle.controlsEnabled = true;
     this.vehicle.resetToStart();
     this.state.resetRun();
+    this.nearMiss.reset();
+    this.lastNearMiss = null;
     this.traffic?.reset(this.state.vehicle);
     this.cameraRig.snapTo(this.state.vehicle);
     this.state.phase = 'driving';
@@ -112,6 +118,8 @@ export class Game {
     this.vehicle.controlsEnabled = true;
     this.vehicle.resetToStart();
     this.state.resetRun();
+    this.nearMiss.reset();
+    this.lastNearMiss = null;
     this.traffic?.reset(this.state.vehicle);
     this.cameraRig.snapTo(this.state.vehicle);
     this.state.phase = 'menu';
@@ -221,7 +229,30 @@ export class Game {
     // moving); pause freezes it. Collision only counts while driving.
     if (this.traffic && this.state.phase !== 'paused' && this.state.phase !== 'loading') {
       const hit = this.traffic.update(dt, this.state.vehicle, this.state.phase === 'driving');
-      if (hit) this.triggerGameOver('traffic');
+      if (hit) {
+        this.triggerGameOver('traffic');
+      } else if (this.state.phase === 'driving') {
+        // Near-miss scoring: only while driving, never on a crash frame.
+        const event = this.nearMiss.update(
+          dt,
+          {
+            roadDistance: this.state.vehicle.roadDistance,
+            lateralOffset: this.state.vehicle.lateralOffset,
+            speedMs: this.state.vehicle.speedMs,
+            length: PLAYER_LENGTH,
+            width: PLAYER_WIDTH,
+          },
+          this.traffic.vehicles,
+          this.traffic.loopLength,
+        );
+        if (event) {
+          this.lastNearMiss = event;
+          this.state.run.score += event.points;
+          this.state.run.nearMissCount = this.nearMiss.count;
+          this.state.run.bestCombo = this.nearMiss.bestCombo;
+          this.emitHud(); // popup immediately, not on the 15 Hz tick
+        }
+      }
     }
 
     this.cameraRig.update(dt, this.state.vehicle);
@@ -257,6 +288,11 @@ export class Game {
       distanceM: Math.floor(this.state.run.distanceM),
       maxSpeedKmh: Math.round(this.state.run.maxSpeedKmh),
       gameOverReason: this.gameOverReason,
+      nearMissId: this.lastNearMiss?.id ?? 0,
+      nearMissPoints: this.lastNearMiss?.points ?? 0,
+      nearMissCombo: this.lastNearMiss?.combo ?? 0,
+      nearMissCount: this.state.run.nearMissCount,
+      bestCombo: this.state.run.bestCombo,
     });
   }
 

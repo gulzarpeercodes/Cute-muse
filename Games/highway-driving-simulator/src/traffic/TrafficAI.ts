@@ -1,36 +1,69 @@
+import { DensitySettings } from '../game/config';
 import { LaneManager } from './LaneManager';
 import { PlayerTrafficInfo, TrafficVehicle, signedDelta } from './TrafficVehicle';
 
 /**
- * Autonomous traffic behaviour: car-following with per-vehicle target
- * speeds, smooth acceleration/braking, lane keeping and occasional
- * gradual, gap-checked lane changes.
+ * Autonomous traffic behaviour on the five-lane carriageway.
  *
- * Everything is computed in road space (arc-length distance + lateral
- * offset on the spline), so curves need no special handling and vehicles
- * can never leave the road or overlap if the following logic is respected.
- * The player is treated as an obstacle too: traffic brakes rather than
- * rear-ending a slower player, so crashes are the player's doing
- * (cutting in / brake-checking), never unavoidable.
+ * Every vehicle has a driver profile (aggression, gap preference,
+ * accel comfort, overtaking patience, speed wander — see
+ * TrafficVehicle.rollDriverProfile) so traffic feels like individual
+ * drivers, not clones. Behaviour, in road space (arc-length + lateral,
+ * so curves need no special handling):
+ *
+ *  - Car-following: desired gap from speed, driver caution, vehicle
+ *    lengths and the density preset; smooth jerk-limited accel/brake.
+ *  - Overtaking: a driver stuck behind a slower leader for longer than
+ *    their patience considers the lane to the LEFT first (right only if
+ *    left is unavailable/unsafe), gap-checks the destination for the
+ *    whole manoeuvre (relative speeds + lengths), changes gradually
+ *    with indicators, passes, then returns toward their preferred lane
+ *    when clear. Cooldowns + hysteresis stop oscillation and
+ *    unnecessary changes; a change aborts if the destination becomes
+ *    unsafe mid-manoeuvre (e.g. the player cuts in).
+ *  - Lane discipline: lane speed caps rise right->left; drivers drift
+ *    toward their preferred lane when the road ahead is clear, and
+ *    escape left if the cap holds them well below target.
+ *  - The player is an obstacle: traffic brakes rather than rear-ending
+ *    a slower player, and lane-change safety margins around the player
+ *    are extra generous — crashes stay the player's doing.
+ *
+ * Performance: following runs every frame (cheap O(n) leader scan per
+ * vehicle, n <= 38); lane-change DECISIONS are staggered by distance
+ * from the player (near = every frame, far = 4 Hz), since the safety
+ * scan is the expensive part and distant decisions don't need 60 Hz.
  */
 
 interface Leader {
   /** Bumper-to-bumper gap ahead (m). */
   gap: number;
   speed: number;
-  /** True if the leader is the player. */
   isPlayer: boolean;
+  vehicle: TrafficVehicle | null;
 }
 
 export class TrafficAI {
+  /** Active density configuration (shared, mutated by TrafficSystem). */
+  settings: DensitySettings;
+
   constructor(
     private readonly lanes: LaneManager,
     private readonly loopLength: number,
-  ) {}
+    settings: DensitySettings,
+  ) {
+    this.settings = settings;
+  }
 
-  /** Desired bumper gap at a speed: base + time headway. */
-  desiredGap(speed: number): number {
-    return 7 + speed * 0.85;
+  /**
+   * Desired bumper-to-bumper following gap (m) for a driver at a speed:
+   * base standstill gap + time headway, scaled by driver caution and
+   * the density preset (hard = smaller gaps). Lengths are already
+   * accounted for in the bumper gap itself.
+   */
+  desiredGap(vehicle: TrafficVehicle): number {
+    const headway = 0.55 + (1 - vehicle.profile.aggression) * 0.35;
+    return (4.5 + vehicle.speed * headway) *
+      vehicle.profile.gapFactor * this.settings.followGapMultiplier;
   }
 
   /** Nearest vehicle (or player) ahead whose lateral span overlaps ours. */
@@ -38,156 +71,315 @@ export class TrafficAI {
     vehicle: TrafficVehicle,
     vehicles: TrafficVehicle[],
     player: PlayerTrafficInfo,
+    atLateral = vehicle.lateral,
   ): Leader | null {
     let best: Leader | null = null;
-    const consider = (distance: number, lateral: number, length: number, width: number, speed: number, isPlayer: boolean) => {
-      // Only vehicles whose bodies overlap ours laterally can be leaders.
-      if (Math.abs(lateral - vehicle.lateral) > (width + vehicle.width) / 2 + 0.55) return;
+    const consider = (
+      distance: number, lateral: number, length: number, width: number,
+      speed: number, isPlayer: boolean, ref: TrafficVehicle | null,
+    ) => {
+      if (Math.abs(lateral - atLateral) > (width + vehicle.width) / 2 + 0.55) return;
       const delta = signedDelta(distance, vehicle.distance, this.loopLength);
       if (delta <= 0) return;
       const gap = delta - (length + vehicle.length) / 2;
-      if (!best || gap < best.gap) best = { gap, speed, isPlayer };
+      if (!best || gap < best.gap) best = { gap, speed, isPlayer, vehicle: ref };
     };
     for (const other of vehicles) {
       if (other === vehicle || !other.active) continue;
-      consider(other.distance, other.lateral, other.length, other.width, other.speed, false);
+      consider(other.distance, other.lateral, other.length, other.width,
+        other.speed, false, other);
     }
     consider(
       player.roadDistance, player.lateralOffset, player.length, player.width,
-      Math.max(player.speedMs, 0), true,
+      Math.max(player.speedMs, 0), true, null,
     );
     return best;
   }
 
-  /** Is the target lane clear enough (ahead + behind, incl. player) to move into? */
-  private laneChangeSafe(
+  /**
+   * Is the target lane clear enough to move into and stay there for the
+   * whole manoeuvre? Ahead/behind holes must cover closing speeds over
+   * the manoeuvre duration plus dimension-aware margins (bigger around
+   * the player, smaller for aggressive drivers / hard density).
+   */
+  laneChangeSafe(
     vehicle: TrafficVehicle,
     targetLane: number,
     vehicles: TrafficVehicle[],
     player: PlayerTrafficInfo,
   ): boolean {
     const targetCentre = this.lanes.centreOf(targetLane);
-    // Gaps must cover the whole manoeuvre (~4 s): a fast car closing from
-    // behind in the target lane needs a much bigger hole than a slow one.
     const manoeuvreSeconds = 4.2;
+    const marginScale =
+      (1.18 - vehicle.profile.aggression * 0.35) *
+      (0.8 + this.settings.followGapMultiplier * 0.2);
     const clear = (
       distance: number, lateral: number, length: number, width: number,
       speed: number, margin: number,
     ) => {
       if (Math.abs(lateral - targetCentre) > (width + vehicle.width) / 2 + 0.4) return true;
       const delta = signedDelta(distance, vehicle.distance, this.loopLength);
-      const base = (length + vehicle.length) / 2 + margin;
+      const base = (length + vehicle.length) / 2 + margin * marginScale;
       if (delta >= 0) {
-        // Ahead of us: we may be closing on it during the change.
         const closing = Math.max(0, vehicle.speed - speed) * manoeuvreSeconds;
         return delta > base + closing;
       }
-      // Behind us: it may be closing on us during the change.
       const closing = Math.max(0, speed - vehicle.speed) * manoeuvreSeconds;
       return -delta > base * 0.85 + closing;
     };
     for (const other of vehicles) {
       if (other === vehicle || !other.active) continue;
-      if (!clear(other.distance, other.lateral, other.length, other.width, other.speed, 15)) return false;
+      if (!clear(other.distance, other.lateral, other.length, other.width, other.speed, 13)) {
+        return false;
+      }
     }
     return clear(
       player.roadDistance, player.lateralOffset, player.length, player.width,
-      Math.max(player.speedMs, 0), 22,
+      Math.max(player.speedMs, 0), 20,
     );
   }
 
+  /** Would moving right now just park us behind another slow vehicle? */
+  private returnBlocked(
+    vehicle: TrafficVehicle,
+    targetLane: number,
+    vehicles: TrafficVehicle[],
+    player: PlayerTrafficInfo,
+  ): boolean {
+    const leader = this.findLeader(
+      vehicle, vehicles, player, this.lanes.centreOf(targetLane));
+    if (!leader || leader.isPlayer) return false;
+    const desired = vehicle.effectiveTargetSpeed();
+    return leader.speed < desired - 2.2 &&
+      leader.gap < this.desiredGap(vehicle) + 28;
+  }
+
+  private beginChange(
+    vehicle: TrafficVehicle,
+    targetLane: number,
+    kind: 'overtaking' | 'returning' | 'cruise',
+    target: TrafficVehicle | null,
+  ): void {
+    // Aggressive drivers change lanes a touch quicker; long vehicles slower.
+    const duration = (3.4 + Math.random() * 1.2 + vehicle.length * 0.06) /
+      (0.85 + vehicle.profile.aggression * 0.35);
+    vehicle.startLaneChange(targetLane, this.lanes, duration);
+    vehicle.manoeuvre = kind;
+    vehicle.overtakeTarget = target;
+    vehicle.overtakeTargetActivation = target ? target.activationId : -1;
+    vehicle.overtakeTimer = 0;
+    vehicle.stuckTimer = 0;
+    vehicle.capTimer = 0;
+    // Hysteresis: no new decision for a while after any change, so
+    // vehicles commit instead of weaving lane to lane.
+    vehicle.laneChangeCooldown =
+      (6 + Math.random() * 8) / vehicle.profile.laneChangeEagerness;
+  }
+
   /**
-   * Lane discipline on the five-lane carriageway (lane 0 = rightmost/
-   * slow, lane 4 = leftmost/fast):
-   *  - overtake one lane LEFT when stuck behind a slower leader, or when
-   *    this lane's speed cap is holding the vehicle well below target;
-   *  - drift one lane RIGHT when the road ahead is clear and the lane to
-   *    the right can still accommodate the vehicle's target speed;
-   *  - rare unprovoked adjacent change for variety.
-   * Buses/trucks (wide) only ever use the two rightmost lanes.
-   * Changes are always to an adjacent lane and gap-checked for the
-   * whole manoeuvre.
+   * Lane-change decision for one vehicle (called at LOD-staggered rate;
+   * `dt` is the accumulated time since the last decision).
    */
-  private maybeChangeLane(
+  private decideLaneChange(
     vehicle: TrafficVehicle,
     leader: Leader | null,
     vehicles: TrafficVehicle[],
     player: PlayerTrafficInfo,
     dt: number,
   ): void {
-    if (vehicle.changingLane) return;
-    if (vehicle.laneChangeCooldown > 0) return;
+    if (vehicle.changingLane || vehicle.laneChangeCooldown > 0) return;
     const maxLane = vehicle.spec.wide ? 1 : this.lanes.laneCount - 1;
     const lane = vehicle.lane;
-    const clearAhead =
-      leader === null || leader.gap > this.desiredGap(vehicle.speed) + 30;
+    const desired = vehicle.effectiveTargetSpeed();
+    const wanted = this.desiredGap(vehicle);
+    const clearAhead = leader === null || leader.gap > wanted + 30;
+    const rate = this.settings.laneChangeRate *
+      vehicle.profile.laneChangeEagerness;
 
+    // --- Overtaking: stuck behind a slower leader past our patience.
     const stuckBehind =
       leader !== null && !leader.isPlayer &&
-      vehicle.targetSpeed > leader.speed + 3 &&
-      leader.gap < this.desiredGap(vehicle.speed) + 14;
-    const capHoldingBack =
-      this.lanes.speedCapOf(lane) < vehicle.targetSpeed - 1.5 && clearAhead;
-    const wantsLeft = lane < maxLane && (stuckBehind || capHoldingBack);
-
-    const rightCapOk =
-      lane > 0 && vehicle.targetSpeed <= this.lanes.speedCapOf(lane - 1) + 1;
-    const wantsRight =
-      lane > 0 && rightCapOk && clearAhead && Math.random() < dt * 0.04;
-
-    const wantsWander = Math.random() < dt * 0.006;
-
-    let targetLane: number | null = null;
-    if (wantsLeft) targetLane = lane + 1;
-    else if (wantsRight) targetLane = lane - 1;
-    else if (wantsWander) {
-      const options = [lane - 1, lane + 1].filter((l) => l >= 0 && l <= maxLane);
-      if (options.length > 0) {
-        targetLane = options[Math.floor(Math.random() * options.length)];
+      desired > leader.speed + 2.4 - vehicle.profile.aggression * 0.8 &&
+      leader.gap < wanted + 16;
+    if (stuckBehind && vehicle.stuckTimer >= vehicle.profile.overtakePatience / rate) {
+      // Prefer the overtaking side (left); fall back to the right only
+      // when left is unavailable or unsafe.
+      const options: number[] = [];
+      if (lane < maxLane) options.push(lane + 1);
+      if (lane > 0) options.push(lane - 1);
+      for (const targetLane of options) {
+        if (this.laneChangeSafe(vehicle, targetLane, vehicles, player)) {
+          this.beginChange(vehicle, targetLane, 'overtaking', leader.vehicle);
+          return;
+        }
       }
-    }
-    if (targetLane === null) return;
-    if (!this.laneChangeSafe(vehicle, targetLane, vehicles, player)) {
-      vehicle.laneChangeCooldown = 2.5; // try again soon, don't spam checks
+      vehicle.laneChangeCooldown = 2.2; // blocked: follow, retry soon
       return;
     }
-    vehicle.startLaneChange(targetLane, this.lanes, 3.2 + Math.random() * 1.3);
-    vehicle.laneChangeCooldown = 7 + Math.random() * 9;
+
+    // --- Cap escape: lane speed cap holding us well below target.
+    const capHoldingBack =
+      this.lanes.speedCapOf(lane) < desired - 2.6 && clearAhead;
+    if (capHoldingBack && lane < maxLane && vehicle.capTimer > 2.5 / rate) {
+      if (this.laneChangeSafe(vehicle, lane + 1, vehicles, player)) {
+        this.beginChange(vehicle, lane + 1, 'cruise', null);
+        return;
+      }
+      vehicle.laneChangeCooldown = 3;
+      return;
+    }
+
+    // --- Return / drift toward the preferred lane when clear.
+    // After an overtake this is the "return to your lane" behaviour;
+    // the returnBlocked check stops us diving back behind the vehicle
+    // we just passed (or another slow one) and oscillating.
+    if (lane !== vehicle.preferredLane && clearAhead) {
+      const step = lane > vehicle.preferredLane ? lane - 1 : lane + 1;
+      // Returning after a completed overtake is deliberate, not a
+      // random drift: decide promptly. Ordinary preferred-lane drift
+      // stays leisurely so traffic doesn't constantly shuffle.
+      const driftRate = vehicle.manoeuvre === 'returning' ? 0.9 : 0.12;
+      if (step <= maxLane && Math.random() < dt * driftRate * rate) {
+        if (
+          !this.returnBlocked(vehicle, step, vehicles, player) &&
+          this.laneChangeSafe(vehicle, step, vehicles, player)
+        ) {
+          const kind = vehicle.manoeuvre === 'overtaking' ? 'returning' : 'cruise';
+          this.beginChange(vehicle, step, kind, null);
+          return;
+        }
+      }
+    }
+
+    // --- Rare unprovoked adjacent change for variety (density-scaled).
+    if (Math.random() < dt * 0.002 * rate) {
+      const options = [lane - 1, lane + 1].filter((l) => l >= 0 && l <= maxLane);
+      if (options.length > 0) {
+        const targetLane = options[Math.floor(Math.random() * options.length)];
+        if (this.laneChangeSafe(vehicle, targetLane, vehicles, player)) {
+          this.beginChange(vehicle, targetLane, 'cruise', null);
+        }
+      }
+    }
   }
 
-  /** Set each active vehicle's acceleration for this step. */
+  /**
+   * Mid-manoeuvre safety: if another vehicle (or the player) is now
+   * overlapping the destination lane right beside us, abort back to
+   * the original lane. The pre-change safety check makes this rare —
+   * it exists for cut-ins.
+   */
+  private maybeAbort(
+    vehicle: TrafficVehicle,
+    vehicles: TrafficVehicle[],
+    player: PlayerTrafficInfo,
+  ): void {
+    if (!vehicle.changingLane) return;
+    const targetCentre = this.lanes.centreOf(vehicle.lane);
+    // Only abort early-ish; late in the change, completing is safer.
+    if (Math.abs(vehicle.lateral - targetCentre) < 0.7) return;
+    const threat = (
+      distance: number, lateral: number, length: number, width: number,
+    ): boolean => {
+      if (Math.abs(lateral - targetCentre) > (width + vehicle.width) / 2 + 0.25) {
+        return false;
+      }
+      const delta = Math.abs(signedDelta(distance, vehicle.distance, this.loopLength));
+      return delta < (length + vehicle.length) / 2 + 0.8;
+    };
+    for (const other of vehicles) {
+      if (other === vehicle || !other.active) continue;
+      if (threat(other.distance, other.lateral, other.length, other.width)) {
+        vehicle.abortLaneChange(this.lanes);
+        return;
+      }
+    }
+    if (threat(player.roadDistance, player.lateralOffset, player.length, player.width)) {
+      vehicle.abortLaneChange(this.lanes);
+    }
+  }
+
+  /** Track overtake completion: passed the target -> may return. */
+  private updateManoeuvre(vehicle: TrafficVehicle, dt: number): void {
+    if (vehicle.manoeuvre !== 'overtaking') return;
+    vehicle.overtakeTimer += dt;
+    const target = vehicle.overtakeTarget;
+    const targetGone =
+      !target || !target.active ||
+      target.activationId !== vehicle.overtakeTargetActivation;
+    if (targetGone || vehicle.overtakeTimer > 16) {
+      vehicle.manoeuvre = 'cruise';
+      vehicle.overtakeTarget = null;
+      return;
+    }
+    const delta = signedDelta(target.distance, vehicle.distance, this.loopLength);
+    const fullyPast = delta < -((target.length + vehicle.length) / 2 + 7);
+    if (fullyPast && !vehicle.changingLane) {
+      // Pass complete: shorten the cooldown so the return-to-preferred
+      // decision happens promptly (still hysteresis-guarded).
+      vehicle.manoeuvre = 'returning';
+      vehicle.overtakeTarget = null;
+      vehicle.laneChangeCooldown = Math.min(vehicle.laneChangeCooldown, 1.6);
+    }
+  }
+
+  /** Set each active vehicle's acceleration + lane decisions. */
   update(vehicles: TrafficVehicle[], player: PlayerTrafficInfo, dt: number): void {
     for (const vehicle of vehicles) {
       if (!vehicle.active) continue;
       const leader = this.findLeader(vehicle, vehicles, player);
-
-      // Lane speed discipline: each lane caps cruising speed (right
-      // slow, left fast), so flow genuinely speeds up to the left and
-      // weaving between lanes is how the player makes progress.
+      const desiredCruise = vehicle.effectiveTargetSpeed();
       const laneCap = this.lanes.speedCapOf(vehicle.lane);
-      let desiredSpeed = Math.min(vehicle.targetSpeed, laneCap);
+      let desiredSpeed = Math.min(desiredCruise, laneCap);
+      const wanted = this.desiredGap(vehicle);
+
+      // Stuck / cap timers feed the overtaking decision (hysteresis).
+      const stuck =
+        leader !== null && !leader.isPlayer &&
+        desiredCruise > leader.speed + 2 &&
+        leader.gap < wanted + 16;
+      vehicle.stuckTimer = stuck ? vehicle.stuckTimer + dt : 0;
+      vehicle.capTimer =
+        laneCap < desiredCruise - 2.6 ? vehicle.capTimer + dt : 0;
 
       if (leader) {
-        const wanted = this.desiredGap(vehicle.speed);
-        // Follow: match leader speed, corrected by gap error.
-        const followSpeed = leader.speed + (leader.gap - wanted) * 0.28;
+        // Follow: match leader speed, corrected by gap error. Pushier
+        // drivers correct harder; everyone brakes early for the player.
+        const gain = 0.2 + vehicle.profile.aggression * 0.16;
+        const followSpeed = leader.speed + (leader.gap - wanted) * gain;
         desiredSpeed = Math.min(desiredSpeed, Math.max(followSpeed, 0));
-        // Emergency: gap collapsing — brake hard regardless of comfort.
-        if (leader.gap < wanted * 0.45) {
+        if (leader.gap < wanted * 0.5) {
           desiredSpeed = Math.min(desiredSpeed, Math.max(leader.speed - 4, 0));
         }
       }
 
-      // Smooth accel: proportional control clamped to type comfort limits,
-      // with jerk limiting so speed changes never snap.
+      // Smooth accel: proportional control clamped to profile-scaled
+      // comfort limits, jerk-limited so speed changes never snap.
+      const emergency = leader !== null && leader.gap < wanted * 0.5;
+      const accelCap = vehicle.spec.accel * vehicle.profile.accelFactor;
+      const brakeCap = vehicle.spec.brake * vehicle.profile.accelFactor *
+        (emergency ? 2.1 : 1);
       const accelTarget = Math.max(
-        -vehicle.spec.brake * (leader && leader.gap < this.desiredGap(vehicle.speed) * 0.45 ? 2.1 : 1),
-        Math.min(vehicle.spec.accel, (desiredSpeed - vehicle.speed) * 0.55),
+        -brakeCap,
+        Math.min(accelCap, (desiredSpeed - vehicle.speed) * 0.55),
       );
-      const maxJerk = 6 * dt;
+      const maxJerk = (3.2 + vehicle.profile.aggression * 3.6) * dt;
       vehicle.accel += Math.max(-maxJerk, Math.min(maxJerk, accelTarget - vehicle.accel));
 
-      this.maybeChangeLane(vehicle, leader, vehicles, player, dt);
+      this.updateManoeuvre(vehicle, dt);
+      this.maybeAbort(vehicle, vehicles, player);
+
+      // Decision LOD: near vehicles decide every frame; distant ones
+      // at lower Hz with accumulated dt (rates stay correct).
+      const relative = signedDelta(vehicle.distance, player.roadDistance, this.loopLength);
+      const interval = relative > 320 || relative < -140 ? 0.25
+        : relative > 180 ? 0.1 : 0;
+      vehicle.decisionTimer += dt;
+      if (vehicle.decisionTimer >= interval) {
+        const decisionDt = vehicle.decisionTimer;
+        vehicle.decisionTimer = 0;
+        this.decideLaneChange(vehicle, leader, vehicles, player, decisionDt);
+      }
     }
   }
 }

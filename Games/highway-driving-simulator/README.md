@@ -68,22 +68,43 @@ rightmost lanes, sports cars favour the left:
   sports cars fastest, all slower than the player's top speed). Models are
   merged-geometry and pooled, so spawning allocates nothing.
 - **Lane-based AI** in road space (spline arc-length + lateral offset, so
-  curves just work): per-vehicle target speeds, car-following with realistic
-  gaps, smooth acceleration/braking (brake lights brighten), and occasional
-  gradual adjacent-lane changes with indicators, only when the target
-  lane is clear for the whole manoeuvre.
-  Traffic also brakes for a slower player ahead, so crashes are avoidable.
+  curves just work): every driver has a rolled character profile
+  (aggression, following-gap preference, accel comfort, overtaking
+  patience, slow target-speed wander), so no two vehicles drive alike and
+  platoons break up naturally. Car-following gaps scale with speed, driver
+  caution, vehicle lengths and density; acceleration is jerk-limited and
+  brake lights brighten under deceleration.
+- **Intelligent overtaking:** a driver stuck behind a slower vehicle past
+  their patience checks the lane to the left first (right only if left is
+  blocked), gap-checks the destination for the whole manoeuvre against
+  relative speeds, changes gradually with indicators, passes, then returns
+  toward their preferred lane when clear. Cooldowns/hysteresis prevent
+  oscillation, and a change aborts if the destination becomes unsafe
+  mid-manoeuvre. Traffic also brakes for a slower player ahead, so crashes
+  are avoidable.
 - **Endless generation:** vehicles spawn 420–640 m ahead (beyond clear view,
   no pop-in, never in the player's face) in collision-free slots and despawn
-  far behind. Density is configurable in `src/game/config.ts`
-  (`traffic.density`: `'easy'` 14 / `'medium'` 26 / `'hard'` 38 vehicles) —
-  a future difficulty menu only has to set that value.
-- **Collision:** hitting a traffic vehicle (oriented-box test using real
-  vehicle dimensions, slightly forgiving) ends the run through the existing
-  GAME OVER screen, with the reason shown. Threading between lanes without
-  touching is safe.
+  far behind, and spawn checks refuse to complete a solid wall across the
+  carriageway. Density is a first-class configuration in
+  `src/game/config.ts` (`traffic.presets`): easy = 14 vehicles, large spawn
+  and following gaps, gentle lane changes; medium = 26, moderate gaps,
+  more overtaking; hard = 38, small gaps, frequent lane changes, wider
+  speed spread — still weaveable. `TrafficSystem.setDensity()` applies a
+  preset at runtime, ready for a future difficulty menu.
+- **Collision:** hitting a traffic vehicle ends the run through the
+  existing GAME OVER screen, with the reason shown. Detection is a
+  dimension-accurate oriented-box test (slightly forgiving) plus a swept
+  road-space interpolation between frames, so high closing speeds at low
+  frame rates cannot tunnel through a vehicle. Threading between lanes
+  without touching is safe.
+- **Near-miss scoring:** passing traffic with <= 1.15 m mirror-to-mirror
+  clearance at >= ~25 km/h closing speed (player >= ~80 km/h) awards
+  points scaled by closeness and closing speed, once per vehicle per pass,
+  with a chaining combo multiplier up to x5 (6 s window). A HUD popup
+  shows the award; game-over stats include near-miss count and best combo.
+  Rules live in `src/game/NearMissSystem.ts`, tuning in `config.nearMiss`.
 - Traffic is kinematic on the spline (no per-car physics bodies) and the
-  whole update costs ~0.02–0.04 ms/frame at medium/hard density in Node
+  whole update costs ~0.04–0.07 ms/frame at medium/hard density in Node
   tests, so the 144 FPS desktop feel is preserved.
 
 Traffic code lives in `src/traffic/` (`TrafficSystem`, `TrafficSpawner`,
@@ -245,6 +266,5 @@ on-screen controls; Settings (menu or pause) can force them On/Off.
 
 ## Suggested next milestone (Milestone 03)
 
-Near-miss/combo scoring for threading through traffic — the core No Hesi
-gameplay loop — and a difficulty selection (the easy/medium/hard traffic
-presets already exist in config).
+A difficulty selection menu (the easy/medium/hard traffic configurations
+already exist in config and apply at runtime via `setDensity`).

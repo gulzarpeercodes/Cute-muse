@@ -30,6 +30,11 @@ export default function App() {
     distanceM: 0,
     maxSpeedKmh: 0,
     gameOverReason: 'boundary',
+    nearMissId: 0,
+    nearMissPoints: 0,
+    nearMissCombo: 0,
+    nearMissCount: 0,
+    bestCombo: 0,
   });
   const [settings, setSettings] = useState<ControlSettings>(loadControlSettings);
   const [coarsePointer, setCoarsePointer] = useState(isCoarsePointer);

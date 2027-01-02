@@ -11,6 +11,51 @@ export function signedDelta(a: number, b: number, loopLength: number): number {
   return d;
 }
 
+/**
+ * Per-driver character, rolled at spawn (type-appropriate): two sedans
+ * should never drive identically. Aggression drives following gap,
+ * acceleration, jerk, overtaking patience and lane-change eagerness;
+ * wander gives the target speed a slow natural drift so platoons break
+ * up instead of cruising in lockstep.
+ */
+export interface DriverProfile {
+  /** 0 = cautious … 1 = aggressive. */
+  aggression: number;
+  /** Multiplier on desired following gap (cautious > 1). */
+  gapFactor: number;
+  /** Multiplier on comfortable accel/brake. */
+  accelFactor: number;
+  /** Multiplier on lane-change decision rates. */
+  laneChangeEagerness: number;
+  /** Seconds stuck behind a slower vehicle before overtaking. */
+  overtakePatience: number;
+  /** Target-speed wander amplitude (fraction) + rate/phase. */
+  wanderAmp: number;
+  wanderRate: number;
+  wanderPhase: number;
+}
+
+/** Roll a driver profile for a vehicle type. */
+export function rollDriverProfile(type: string): DriverProfile {
+  // Type character: sports drivers push, bus/truck drivers are patient.
+  const base: Record<string, number> = {
+    sports: 0.72, sedan: 0.45, hatchback: 0.5, suv: 0.42,
+    pickup: 0.4, bus: 0.18, truck: 0.15,
+  };
+  const aggression = Math.min(1, Math.max(0,
+    (base[type] ?? 0.45) + (Math.random() * 2 - 1) * 0.28));
+  return {
+    aggression,
+    gapFactor: 1.18 - aggression * 0.38,         // 1.18 cautious .. 0.80 pushy
+    accelFactor: 0.75 + aggression * 0.55,       // 0.75 .. 1.30
+    laneChangeEagerness: 0.55 + aggression * 1.1,
+    overtakePatience: 2.6 - aggression * 2.0,    // 2.6 s .. 0.6 s
+    wanderAmp: 0.012 + Math.random() * 0.025,    // ±1.2–3.7 % speed drift
+    wanderRate: 0.05 + Math.random() * 0.09,     // slow, ~1–2 min period
+    wanderPhase: Math.random() * Math.PI * 2,
+  };
+}
+
 /** What the traffic AI needs to know about the player. */
 export interface PlayerTrafficInfo {
   roadDistance: number;
@@ -40,12 +85,35 @@ export class TrafficVehicle {
   /** Current lateral offset from centre line (interpolates in lane changes). */
   lateral = 0;
   speed = 0;
+  /** Base cruising speed (m/s); effective target wanders around this. */
   targetSpeed = 0;
   /** Current acceleration (m/s^2), for brake-light state. */
   accel = 0;
+  /** Driver character for this activation (see DriverProfile). */
+  profile: DriverProfile = rollDriverProfile('sedan');
+  /** Lane this driver prefers to cruise in (returns here after passing). */
+  preferredLane = 0;
+  /** Seconds since activation (speed wander clock). */
+  age = 0;
+  /** Increments every activation — lets other systems detect pool reuse. */
+  activationId = 0;
+  /** Overtaking state machine: cruise / passing / returning right. */
+  manoeuvre: 'cruise' | 'overtaking' | 'returning' = 'cruise';
+  /** Vehicle being overtaken (with its activationId, pool-safe). */
+  overtakeTarget: TrafficVehicle | null = null;
+  overtakeTargetActivation = -1;
+  overtakeTimer = 0;
+  /** How long we've been stuck behind a slower leader (s). */
+  stuckTimer = 0;
+  /** How long the lane speed cap has held us below target (s). */
+  capTimer = 0;
+  /** Staggered AI decision clock (performance LOD). */
+  decisionTimer = Math.random() * 0.25;
 
   // Lane-change state
   changingLane = false;
+  /** Lane the current change started from (for aborts). */
+  laneChangeFromLane = 0;
   private laneChangeFrom = 0;
   private laneChangeTo = 0;
   private laneChangeT = 0;
@@ -76,15 +144,34 @@ export class TrafficVehicle {
   get length(): number { return this.spec.length; }
   get width(): number { return this.spec.width; }
 
+  /** Effective cruising target: base speed with slow natural wander. */
+  effectiveTargetSpeed(): number {
+    const p = this.profile;
+    return this.targetSpeed *
+      (1 + p.wanderAmp * Math.sin(this.age * p.wanderRate * Math.PI * 2 + p.wanderPhase));
+  }
+
   /** (Re)activate from the pool at a spawn slot. */
-  activate(distance: number, lane: number, lanes: LaneManager, colour: number, targetSpeed: number): void {
+  activate(
+    distance: number, lane: number, lanes: LaneManager, colour: number,
+    targetSpeed: number, preferredLane = lane,
+  ): void {
     this.active = true;
+    this.activationId++;
     this.distance = distance;
     this.lane = lane;
+    this.preferredLane = preferredLane;
     this.lateral = lanes.centreOf(lane);
     this.targetSpeed = targetSpeed;
     this.speed = targetSpeed * 0.92;
     this.accel = 0;
+    this.age = Math.random() * 60; // desync wander phases
+    this.profile = rollDriverProfile(this.spec.type);
+    this.manoeuvre = 'cruise';
+    this.overtakeTarget = null;
+    this.overtakeTimer = 0;
+    this.stuckTimer = 0;
+    this.capTimer = 0;
     this.changingLane = false;
     this.lateralVelocity = 0;
     this.laneChangeCooldown = 5 + Math.random() * 8;
@@ -101,11 +188,31 @@ export class TrafficVehicle {
   /** Begin a gradual lane change (AI has already checked it is safe). */
   startLaneChange(toLane: number, lanes: LaneManager, duration: number): void {
     this.changingLane = true;
+    this.laneChangeFromLane = this.lane;
     this.lane = toLane;
     this.laneChangeFrom = this.lateral;
     this.laneChangeTo = lanes.centreOf(toLane);
     this.laneChangeT = 0;
     this.laneChangeDuration = duration;
+  }
+
+  /**
+   * Abort a lane change mid-manoeuvre (destination became unsafe, e.g.
+   * the player cut in): glide back to the original lane centre from
+   * wherever we are, over a duration proportional to progress.
+   */
+  abortLaneChange(lanes: LaneManager): void {
+    if (!this.changingLane) return;
+    const progress = Math.min(this.laneChangeT, 1);
+    this.laneChangeFrom = this.lateral;
+    this.laneChangeTo = lanes.centreOf(this.laneChangeFromLane);
+    this.lane = this.laneChangeFromLane;
+    this.laneChangeT = 0;
+    this.laneChangeDuration = Math.max(0.9, this.laneChangeDuration * progress);
+    // Keep the return intention if we still aren't in the preferred lane.
+    this.manoeuvre = this.lane !== this.preferredLane ? 'returning' : 'cruise';
+    this.overtakeTarget = null;
+    this.laneChangeCooldown = 4 + Math.random() * 4;
   }
 
   /** Advance lane-change interpolation; returns true while changing. */
@@ -133,13 +240,19 @@ export class TrafficVehicle {
    * model is placed on the spline with road slope pitch and a slight
    * heading into lane changes. Wheels spin, brake lights react.
    */
-  integrate(dt: number, spline: RoadSpline, lanes: LaneManager): void {
+  integrate(
+    dt: number, spline: RoadSpline, lanes: LaneManager, syncModel = true,
+  ): void {
+    this.age += dt;
     this.speed = Math.max(0, this.speed + this.accel * dt);
     this.distance = spline.wrapDistance(this.distance + this.speed * dt);
     this.updateLaneChange(dt);
     this.lateral = lanes.clampLateral(this.lateral, this.width);
     if (this.laneChangeCooldown > 0) this.laneChangeCooldown -= dt;
 
+    // Distant vehicles skip the spline sample + model sync most frames
+    // (performance LOD); road-space state above stays exact regardless.
+    if (!syncModel) return;
     spline.sampleAt(this.distance, this.lateral, this.sample);
     const { position, tangent } = this.sample;
     this.worldPosition.copy(position);

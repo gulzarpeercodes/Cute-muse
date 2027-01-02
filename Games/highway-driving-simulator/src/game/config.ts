@@ -84,10 +84,33 @@ export const CONFIG = {
      * TrafficSystem.setDensity) before a run.
      */
     density: 'medium' as 'easy' | 'medium' | 'hard',
+    /**
+     * First-class density configurations for the future difficulty menu.
+     * Each preset tunes more than the vehicle count:
+     *  - targetCount: pooled vehicles kept active around the player
+     *  - spawnGapMargin: extra metres required around a spawn slot
+     *    (bigger = airier, more predictable spacing)
+     *  - followGapMultiplier: scales AI desired following distance
+     *  - laneChangeRate: scales how eagerly AI overtakes / drifts lanes
+     *  - speedSpread: widens/narrows target-speed distribution around
+     *    each type's midpoint (less predictable closing speeds)
+     * Easy = light traffic, large gaps, easy overtakes. Hard = heavy
+     * traffic, small gaps, frequent lane changes — but spawn wall-checks
+     * always leave a weaveable gap, so hard stays fair.
+     */
     presets: {
-      easy: { targetCount: 14 },
-      medium: { targetCount: 26 },
-      hard: { targetCount: 38 },
+      easy: {
+        targetCount: 14, spawnGapMargin: 30, followGapMultiplier: 1.3,
+        laneChangeRate: 0.55, speedSpread: 0.75,
+      },
+      medium: {
+        targetCount: 26, spawnGapMargin: 17, followGapMultiplier: 1.0,
+        laneChangeRate: 1.0, speedSpread: 1.0,
+      },
+      hard: {
+        targetCount: 38, spawnGapMargin: 10, followGapMultiplier: 0.78,
+        laneChangeRate: 1.5, speedSpread: 1.18,
+      },
     },
     /** Hard cap on pooled traffic vehicles (mobile performance guard). */
     maxVehicles: 38,
@@ -105,6 +128,23 @@ export const CONFIG = {
     minSpawnGapFromPlayer: 70,
   },
 
+  /**
+   * Near-miss scoring (see src/game/NearMissSystem.ts for the rules):
+   * reward close, fast passes through traffic — the No Hesi loop.
+   */
+  nearMiss: {
+    /** Max mirror-to-mirror lateral clearance (m) that still counts. */
+    maxClearanceM: 1.15,
+    /** Minimum closing speed (m/s ≈ 25 km/h) — slow passes don't count. */
+    minRelativeSpeedMs: 7,
+    /** Minimum player speed (m/s ≈ 80 km/h) to earn a near miss. */
+    minPlayerSpeedMs: 22,
+    /** Seconds between near misses that still chain the combo. */
+    comboWindowSeconds: 6,
+    /** Combo multiplier cap (x1 .. x5). */
+    maxCombo: 5,
+  },
+
   world: {
     terrainSize: 1900,
     terrainSegments: 256,
@@ -116,6 +156,16 @@ export const CONFIG = {
     cloudCount: 56,
   },
 } as const;
+
+/** One traffic density configuration (see CONFIG.traffic.presets). */
+export interface DensitySettings {
+  targetCount: number;
+  spawnGapMargin: number;
+  followGapMultiplier: number;
+  laneChangeRate: number;
+  speedSpread: number;
+}
+export type DensityPresetName = keyof typeof CONFIG.traffic.presets;
 
 /** Flat-shaded palette from Muhammad's reference images, toned down so the
  * grass reads natural (not neon) and the dark asphalt stays distinct. */

@@ -1,4 +1,4 @@
-import { CONFIG } from '../game/config';
+import { CONFIG, DensityPresetName, DensitySettings } from '../game/config';
 import { LaneManager } from './LaneManager';
 import { PlayerTrafficInfo, TrafficVehicle, signedDelta } from './TrafficVehicle';
 import { TrafficVehicleType, VEHICLE_SPECS } from './VehicleModels';
@@ -11,23 +11,32 @@ import { TrafficVehicleType, VEHICLE_SPECS } from './VehicleModels';
  * overlapping or directly in front of the player. All vehicles come from
  * a pre-built pool — spawning allocates nothing.
  */
-export type DensityPreset = keyof typeof CONFIG.traffic.presets;
+export type DensityPreset = DensityPresetName;
 
 export class TrafficSpawner {
   private density: DensityPreset = CONFIG.traffic.density;
+  /** Active density configuration (shared, mutated by TrafficSystem). */
+  settings: DensitySettings;
   private spawnTimer = 0;
 
   constructor(
     private readonly lanes: LaneManager,
     private readonly loopLength: number,
-  ) {}
+    settings: DensitySettings,
+  ) {
+    this.settings = settings;
+  }
 
   setDensity(preset: DensityPreset): void {
     this.density = preset;
   }
 
+  get densityName(): DensityPreset {
+    return this.density;
+  }
+
   get targetCount(): number {
-    return CONFIG.traffic.presets[this.density].targetCount;
+    return this.settings.targetCount;
   }
 
   /** Is a spawn slot (distance + lane) free of traffic and the player? */
@@ -47,8 +56,20 @@ export class TrafficSpawner {
     };
     for (const other of vehicles) {
       if (!other.active) continue;
-      if (!clearOf(other.distance, other.lateral, other.length, other.width, 16)) return false;
+      if (!clearOf(other.distance, other.lateral, other.length, other.width,
+        this.settings.spawnGapMargin)) return false;
     }
+    // Anti-wall: never complete a solid wall of vehicles across the
+    // carriageway at one distance — hard density must stay weaveable,
+    // so a spawn that would put 4+ vehicles within a car-length band
+    // across lanes is rejected (at least one lane stays open).
+    let inBand = 0;
+    for (const other of vehicles) {
+      if (!other.active) continue;
+      const delta = Math.abs(signedDelta(other.distance, distance, this.loopLength));
+      if (delta < (other.length + length) / 2 + 5) inBand++;
+    }
+    if (inBand >= 4) return false;
     return clearOf(
       player.roadDistance, player.lateralOffset, player.length, player.width,
       CONFIG.traffic.minSpawnGapFromPlayer,
@@ -119,6 +140,34 @@ export class TrafficSpawner {
     return bestLane;
   }
 
+  /**
+   * The lane this driver prefers to cruise in (returns here after
+   * overtaking): rolled from the type's lane preferences, independent
+   * of the occupancy-balanced spawn lane.
+   */
+  private rollPreferredLane(spec: TrafficVehicle['spec'], targetSpeed: number): number {
+    const prefs = this.lanePreferences(spec);
+    let total = 0;
+    for (const p of prefs) if (p !== null && p !== undefined) total += p;
+    let roll = Math.random() * total;
+    let preferred = 0;
+    for (let lane = 0; lane < prefs.length; lane++) {
+      const p = prefs[lane];
+      if (p === null || p === undefined) continue;
+      roll -= p;
+      if (roll <= 0) { preferred = lane; break; }
+    }
+    // A preferred lane whose speed cap strangles the driver's target
+    // would fight the cap-escape logic forever; bump it left until the
+    // cap roughly accommodates the target (wide vehicles stay right).
+    const maxLane = spec.wide ? 1 : this.lanes.laneCount - 1;
+    while (
+      preferred < maxLane &&
+      this.lanes.speedCapOf(preferred) < targetSpeed - 4
+    ) preferred++;
+    return preferred;
+  }
+
   private trySpawn(
     vehicles: TrafficVehicle[],
     player: PlayerTrafficInfo,
@@ -134,12 +183,21 @@ export class TrafficSpawner {
       const distance = player.roadDistance + ahead;
       if (!this.slotFree(distance, lane, spec.length, spec.width, vehicles, player)) continue;
       const [minSpeed, maxSpeed] = spec.speedRange;
-      let targetSpeed = minSpeed + Math.random() * (maxSpeed - minSpeed);
+      // Continuously distributed target speed (never identical clones),
+      // widened/narrowed by the density preset's speed spread.
+      const mid = (minSpeed + maxSpeed) / 2;
+      let targetSpeed = mid +
+        ((minSpeed + Math.random() * (maxSpeed - minSpeed)) - mid) *
+        this.settings.speedSpread;
+      targetSpeed = Math.min(maxSpeed * 1.03, Math.max(minSpeed * 0.95, targetSpeed));
       // Left lanes flow faster: don't spawn a crawler in the fast lane.
       const laneFloor = [16, 19, 22, 25, 28][lane] ?? minSpeed;
       targetSpeed = Math.max(targetSpeed, Math.min(laneFloor, maxSpeed));
       const colour = spec.colours[Math.floor(Math.random() * spec.colours.length)];
-      vehicle.activate(distance % this.loopLength, lane, this.lanes, colour, targetSpeed);
+      vehicle.activate(
+        distance % this.loopLength, lane, this.lanes, colour, targetSpeed,
+        this.rollPreferredLane(spec, targetSpeed),
+      );
       return true;
     }
     return false;

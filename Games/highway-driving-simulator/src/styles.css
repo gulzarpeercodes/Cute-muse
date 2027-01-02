@@ -183,6 +183,58 @@ body,
   padding-left: 12px;
 }
 
+/* Near-miss popup — subtle racing plate, top-centre, fades itself out. */
+.near-miss {
+  position: absolute;
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%) skewX(-8deg);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 22px;
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  border-bottom: 3px solid var(--accent);
+  color: var(--text);
+  pointer-events: none;
+  animation: near-miss-pop 2.6s ease forwards;
+}
+.near-miss-label {
+  font-family: var(--display-font);
+  font-size: 13px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.near-miss-points {
+  font-family: var(--display-font);
+  font-size: 28px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.near-miss-combo {
+  font-family: var(--display-font);
+  font-size: 14px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-hot, var(--accent));
+}
+@keyframes near-miss-pop {
+  0% { opacity: 0; transform: translateX(-50%) translateY(-10px) skewX(-8deg) scale(0.92); }
+  12% { opacity: 1; transform: translateX(-50%) translateY(0) skewX(-8deg) scale(1.04); }
+  22% { transform: translateX(-50%) translateY(0) skewX(-8deg) scale(1); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-6px) skewX(-8deg); }
+}
+
 /* Speedometer — big italic readout over a segmented rev-style bar. */
 .speedometer {
   position: absolute;

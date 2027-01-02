@@ -24,6 +24,16 @@ export function Hud({ hud }: { hud: HudSnapshot }) {
         </span>
       </div>
 
+      {hud.nearMissId > 0 && (
+        <div className="near-miss" key={hud.nearMissId}>
+          <span className="near-miss-label">Near miss</span>
+          <span className="near-miss-points">+{hud.nearMissPoints}</span>
+          {hud.nearMissCombo > 1 && (
+            <span className="near-miss-combo">Combo x{hud.nearMissCombo}</span>
+          )}
+        </div>
+      )}
+
       <div className={`speedometer${fast ? ' speedometer-fast' : ''}`}>
         <div className="speed-bar">
           <div

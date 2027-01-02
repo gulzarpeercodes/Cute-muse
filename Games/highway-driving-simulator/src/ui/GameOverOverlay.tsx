@@ -38,6 +38,14 @@ export function GameOverOverlay({ hud, onRestart, onMainMenu }: Props) {
               {hud.maxSpeedKmh} <span className="stat-unit">km/h</span>
             </dd>
           </div>
+          <div>
+            <dt>Near misses</dt>
+            <dd>{hud.nearMissCount}</dd>
+          </div>
+          <div>
+            <dt>Best combo</dt>
+            <dd>{hud.bestCombo > 0 ? `x${hud.bestCombo}` : '—'}</dd>
+          </div>
         </dl>
 
         <div className="gameover-actions">
