@@ -6,10 +6,10 @@ import { clamp, dampFactor, lerp, lerpAngle } from '../utils/math';
 export type CameraMode = 'chase' | 'hood';
 
 /**
- * Camera system with switchable modes. Milestone 01 ships a smooth
- * speed-aware chase camera plus a simple hood camera (press C) to prove
- * the mode system; a first-person cockpit camera drops in as another mode
- * here later without touching gameplay code.
+ * Camera system with switchable modes: a smooth speed-aware chase
+ * camera plus a bonnet-mounted hood camera (press C); a first-person
+ * cockpit camera drops in as another mode here later without touching
+ * gameplay code.
  */
 export class CameraRig {
   mode: CameraMode = 'chase';
@@ -17,6 +17,7 @@ export class CameraRig {
   private readonly smoothedPosition = new THREE.Vector3();
   private readonly lookTarget = new THREE.Vector3();
   private readonly smoothedLookTarget = new THREE.Vector3();
+  private readonly tmpForward = new THREE.Vector3();
   private initialised = false;
   /** Smoothed longitudinal acceleration (m/s^2) for accel/brake feel. */
   private smoothedAccel = 0;
@@ -70,15 +71,40 @@ export class CameraRig {
     }
 
     if (this.mode === 'hood') {
-      const forward = new THREE.Vector3(Math.sin(vehicle.yaw), 0, Math.cos(vehicle.yaw));
+      // Bonnet mount: ahead of the windshield, just above the hood
+      // (see CONFIG.camera.hood*). The previous mount (0.1 m ahead of
+      // centre, 1.28 m up) was inside the glass cabin beneath the
+      // 1.38 m roof, so the screen filled with roof/windshield.
+      // Heading is smoothed firmly — attached to the car, but steering
+      // jitter and the visual body roll don't shake the view.
+      const hoodYawLambda = lerp(12, 8, speedRatio);
+      this.smoothedYaw = this.initialised
+        ? lerpAngle(this.smoothedYaw, vehicle.yaw, dampFactor(hoodYawLambda, dt))
+        : vehicle.yaw;
+      this.initialised = true;
+      const forward = this.tmpForward.set(
+        Math.sin(this.smoothedYaw),
+        0,
+        Math.cos(this.smoothedYaw),
+      );
       this.camera.position
         .copy(vehicle.position)
-        .addScaledVector(forward, 0.1)
-        .add(new THREE.Vector3(0, 1.28, 0));
+        .addScaledVector(forward, CONFIG.camera.hoodForward);
+      this.camera.position.y = vehicle.position.y + CONFIG.camera.hoodHeight;
+      // Same restrained shake language as chase, scaled down: the
+      // camera is bolted to the bonnet, not floating behind the car.
+      const microShake = speedRatio > 0.72 ? (speedRatio - 0.72) * 0.02 : 0;
+      const shake = this.shakeAmplitude * 0.6 + microShake;
+      if (shake > 0) {
+        const t = this.shakeTime;
+        this.camera.position.x += Math.sin(t * 47.3) * shake;
+        this.camera.position.y += Math.sin(t * 59.7 + 1.3) * shake * 0.7;
+        this.camera.position.z += Math.cos(t * 41.1 + 0.6) * shake;
+      }
       this.lookTarget
         .copy(vehicle.position)
-        .addScaledVector(forward, 30)
-        .add(new THREE.Vector3(0, 1.1, 0));
+        .addScaledVector(forward, 30);
+      this.lookTarget.y = vehicle.position.y + CONFIG.camera.hoodLookHeight;
       this.camera.lookAt(this.lookTarget);
       return;
     }

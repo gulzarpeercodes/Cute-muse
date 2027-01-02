@@ -67,6 +67,21 @@ export const CONFIG = {
     /** Extra follow distance / height at top speed (capped, subtle). */
     speedPullback: 0.35,
     speedRise: 0.15,
+    /**
+     * Hood camera mount, in car-local metres (front of car is +Z, nose
+     * at z≈2.3, cabin front at z≈1.18, bonnet top y≈0.73–0.84, bonnet
+     * vents spanning z≈1.1–1.8): at the top of the windshield, high
+     * enough that the vents fall below the frame and the bonnet is
+     * only a strip along the bottom edge. The old mount (z=0.1,
+     * y=1.28) sat inside the glass cabin under the roof; lower mounts
+     * (z=1.15–1.3, y=1.05–1.22) put the vents huge in the foreground.
+     */
+    hoodForward: 1.0,
+    hoodHeight: 1.34,
+    /** Height of the hood camera's look target 30 m ahead: ~2.6°
+     * downward pitch so the road fills the frame and the bonnet
+     * strip sits at the bottom edge. */
+    hoodLookHeight: 0.0,
   },
 
   rendering: {

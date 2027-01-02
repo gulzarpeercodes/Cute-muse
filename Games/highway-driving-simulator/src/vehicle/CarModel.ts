@@ -12,6 +12,12 @@ export class CarModel {
   readonly group = new THREE.Group();
   private readonly bodyGroup = new THREE.Group();
   private readonly frontSteerGroups: THREE.Group[] = [];
+  /**
+   * Parts hidden in hood-camera mode: bonnet vents and the headlight
+   * cluster. From the bonnet mount they fill the bottom corners as
+   * huge black slabs; hiding them leaves a clean bonnet strip.
+   */
+  private readonly hoodHiddenMeshes: THREE.Mesh[] = [];
   private readonly wheelSpinGroups: THREE.Group[] = [];
   private wheelAngle = 0;
   private readonly wheelRadius = 0.36;
@@ -28,6 +34,11 @@ export class CarModel {
         obj.receiveShadow = false;
       }
     });
+  }
+
+  /** Hide bonnet vents + headlight cluster while in hood camera. */
+  setHoodCameraMode(hood: boolean): void {
+    for (const mesh of this.hoodHiddenMeshes) mesh.visible = !hood;
   }
 
   /** Extrude a side profile (x = length, front +x; y = height) across the width. */
@@ -171,6 +182,7 @@ export class CarModel {
       housing.rotation.y = x > 0 ? -0.22 : 0.22;
       const lens = addBox([0.48, 0.13, 0.06], [x, 0.68, 2.28], headlightMat, -0.18);
       lens.rotation.y = x > 0 ? -0.22 : 0.22;
+      this.hoodHiddenMeshes.push(housing, lens);
       // Twin projector dots inside each lens
       for (const dx of [-0.12, 0.12]) {
         const proj = new THREE.Mesh(
@@ -178,6 +190,7 @@ export class CarModel {
         proj.rotation.x = Math.PI / 2 - 0.18;
         proj.position.set(x + dx, 0.68, 2.32);
         this.bodyGroup.add(proj);
+        this.hoodHiddenMeshes.push(proj);
       }
     }
     addBox([1.52, 0.13, 0.07], [0, 0.74, -2.3], taillightMat);
@@ -198,9 +211,11 @@ export class CarModel {
       addBox([0.03, 0.1, 2.9], [x, 0.62, -0.1], chrome);
       addBox([0.03, 0.05, 0.34], [x, 0.82, -0.55], darkTrim);
     }
-    // Bonnet vents
-    addBox([0.34, 0.04, 0.7], [0.42, 0.84, 1.45], darkTrim, -0.06);
-    addBox([0.34, 0.04, 0.7], [-0.42, 0.84, 1.45], darkTrim, -0.06);
+    // Bonnet vents (hidden in hood-camera mode, see hoodHiddenMeshes)
+    this.hoodHiddenMeshes.push(
+      addBox([0.34, 0.04, 0.7], [0.42, 0.84, 1.45], darkTrim, -0.06),
+      addBox([0.34, 0.04, 0.7], [-0.42, 0.84, 1.45], darkTrim, -0.06),
+    );
 
     // Exhaust tips
     for (const x of [0.55, -0.55]) {
@@ -237,8 +252,10 @@ export class CarModel {
     // Front intake mesh + DRL strips inside the headlights
     addBox([1.5, 0.2, 0.06], [0, 0.34, 2.3], glassTrim);
     for (const x of [0.6, -0.6]) {
-      addBox([0.42, 0.045, 0.03], [x, 0.72, 2.31], headlightMat, -0.18);
-      addBox([0.3, 0.09, 0.03], [x, 0.62, 2.31], glassTrim, -0.18);
+      this.hoodHiddenMeshes.push(
+        addBox([0.42, 0.045, 0.03], [x, 0.72, 2.31], headlightMat, -0.18),
+        addBox([0.3, 0.09, 0.03], [x, 0.62, 2.31], glassTrim, -0.18),
+      );
     }
     // Segmented taillights over a dark rear panel + number plates
     addBox([1.66, 0.24, 0.05], [0, 0.72, -2.29], glassTrim);

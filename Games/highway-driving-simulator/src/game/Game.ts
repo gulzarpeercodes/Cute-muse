@@ -187,9 +187,11 @@ export class Game {
     }
   }
 
-  /** Camera toggle from the touch camera button (same as C). */
+  /** Camera toggle (C key and touch camera button share this path). */
   toggleCamera(): void {
-    if (this.state.phase === 'driving') this.cameraRig.toggleMode();
+    if (this.state.phase !== 'driving') return;
+    this.cameraRig.toggleMode();
+    this.vehicle?.model.setHoodCameraMode(this.cameraRig.mode === 'hood');
   }
 
   /** Reset-to-road from the pause menu (same as R). */
@@ -239,9 +241,7 @@ export class Game {
       } else if (this.state.phase === 'paused') this.state.phase = 'driving';
       this.emitHud();
     }
-    if (this.input.cameraToggleRequested && this.state.phase === 'driving') {
-      this.cameraRig.toggleMode();
-    }
+    if (this.input.cameraToggleRequested) this.toggleCamera();
     if (this.input.resetRequested && this.vehicle && this.state.phase === 'driving') {
       this.vehicle.resetToRoad();
       this.traffic?.clearNearPlayer(this.state.vehicle);
