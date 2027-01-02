@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Game } from './game/Game';
 import type { HudSnapshot } from './game/GameState';
+import type { Difficulty } from './game/difficulty';
 import { Hud } from './ui/Hud';
 import { StartOverlay } from './ui/StartOverlay';
 import { GameOverOverlay } from './ui/GameOverOverlay';
@@ -35,6 +36,14 @@ export default function App() {
     nearMissCombo: 0,
     nearMissCount: 0,
     bestCombo: 0,
+    selectedDifficulty: 'medium',
+    runDifficulty: 'medium',
+    bests: {
+      easy: { score: 0, distanceM: 0 },
+      medium: { score: 0, distanceM: 0 },
+      hard: { score: 0, distanceM: 0 },
+    },
+    newBest: false,
   });
   const [settings, setSettings] = useState<ControlSettings>(loadControlSettings);
   const [coarsePointer, setCoarsePointer] = useState(isCoarsePointer);
@@ -99,6 +108,9 @@ export default function App() {
     () => gameRef.current?.resetToRoad(),
     [],
   );
+  const handleDifficultyChange = useCallback((difficulty: Difficulty) => {
+    gameRef.current?.setDifficulty(difficulty);
+  }, []);
 
   const showOverlay = hud.phase !== 'driving' && hud.phase !== 'gameover';
 
@@ -123,6 +135,10 @@ export default function App() {
           touchEnabled={touchEnabled}
           settings={settings}
           onSettingsChange={setSettings}
+          difficulty={hud.selectedDifficulty}
+          runDifficulty={hud.runDifficulty}
+          bests={hud.bests}
+          onDifficultyChange={handleDifficultyChange}
           onStart={handleStart}
           onMainMenu={handleMainMenu}
           onResetToRoad={handleResetToRoad}

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { CONFIG } from '../game/config';
+import type { BestRecord, Difficulty } from '../game/difficulty';
 import type { ControlSettings } from '../input/controlSettings';
+import { DifficultySelector } from './DifficultySelector';
 import { SettingsPanel } from './SettingsPanel';
 
 interface Props {
@@ -9,6 +11,10 @@ interface Props {
   touchEnabled: boolean;
   settings: ControlSettings;
   onSettingsChange: (settings: ControlSettings) => void;
+  difficulty: Difficulty;
+  runDifficulty: Difficulty;
+  bests: Record<Difficulty, BestRecord>;
+  onDifficultyChange: (difficulty: Difficulty) => void;
   onStart: () => void;
   onMainMenu: () => void;
   onResetToRoad: () => void;
@@ -21,6 +27,10 @@ export function StartOverlay({
   touchEnabled,
   settings,
   onSettingsChange,
+  difficulty,
+  runDifficulty,
+  bests,
+  onDifficultyChange,
   onStart,
   onMainMenu,
   onResetToRoad,
@@ -31,10 +41,20 @@ export function StartOverlay({
     <div className="overlay">
       <div className={`overlay-card${showSettings ? ' overlay-card-settings' : ''}`}>
         <p className="overlay-kicker">
-          {paused ? 'Paused' : 'Milestone 02 · AI traffic'}
+          {paused ? 'Paused' : 'AI traffic · Near-miss combos'}
         </p>
         <h1 className="overlay-title">{CONFIG.title}</h1>
         <p className="overlay-subtitle">{CONFIG.subtitle}</p>
+
+        {!showSettings && (
+          <DifficultySelector
+            selected={difficulty}
+            bests={bests}
+            appliesNextRun={paused && difficulty !== runDifficulty}
+            disabled={loading}
+            onChange={onDifficultyChange}
+          />
+        )}
 
         {!showSettings &&
           (touchEnabled ? (

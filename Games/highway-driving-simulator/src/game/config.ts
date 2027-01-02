@@ -78,14 +78,13 @@ export const CONFIG = {
 
   traffic: {
     /**
-     * Active density preset. Change this one value ('easy' | 'medium' |
-     * 'hard') to retune traffic — no system rewrite needed. A future
-     * difficulty menu only has to set this (or call
-     * TrafficSystem.setDensity) before a run.
+     * Default density preset for a brand-new player. The difficulty
+     * menu (src/game/difficulty.ts) overrides this with the player's
+     * saved Easy/Medium/Hard choice via TrafficSystem.setDensity.
      */
     density: 'medium' as 'easy' | 'medium' | 'hard',
     /**
-     * First-class density configurations for the future difficulty menu.
+     * First-class density configurations behind the difficulty menu.
      * Each preset tunes more than the vehicle count:
      *  - targetCount: pooled vehicles kept active around the player
      *  - spawnGapMargin: extra metres required around a spawn slot

@@ -65,12 +65,16 @@ export class InputManager {
     const target = e.target as HTMLElement | null;
     if (target && target.closest('input, select, textarea')) return;
     const code = e.code;
+    // A focused menu button owns Enter/Space (keyboard-accessible
+    // difficulty/settings buttons): let the click happen instead of
+    // also treating the key as "start driving".
+    const onButton = !!(target && target.closest('button'));
     if (
       code === 'ArrowUp' ||
       code === 'ArrowDown' ||
       code === 'ArrowLeft' ||
       code === 'ArrowRight' ||
-      code === 'Space'
+      (code === 'Space' && !onButton)
     ) {
       e.preventDefault();
     }
@@ -78,7 +82,9 @@ export class InputManager {
     this.keys.add(code);
     if (code === 'KeyR') this.resetRequested = true;
     if (code === 'KeyC') this.cameraToggleRequested = true;
-    if (code === 'Enter' || code === 'Space') this.confirmRequested = true;
+    if ((code === 'Enter' || code === 'Space') && !onButton) {
+      this.confirmRequested = true;
+    }
     if (code === 'Escape' || code === 'KeyP') this.pauseToggleRequested = true;
     this.refreshAxes();
   };

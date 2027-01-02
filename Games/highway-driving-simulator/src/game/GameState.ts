@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BestRecord, Difficulty } from './difficulty';
 
 export type GamePhase = 'loading' | 'menu' | 'driving' | 'paused' | 'gameover';
 
@@ -80,4 +81,12 @@ export interface HudSnapshot {
   nearMissCombo: number;
   nearMissCount: number;
   bestCombo: number;
+  /** Difficulty chosen in the menu (persisted; next run uses this). */
+  selectedDifficulty: Difficulty;
+  /** Difficulty the current / just-finished run is actually using. */
+  runDifficulty: Difficulty;
+  /** Best score + distance per difficulty. */
+  bests: Record<Difficulty, BestRecord>;
+  /** True when the just-finished run set a new best for its difficulty. */
+  newBest: boolean;
 }

@@ -1,4 +1,5 @@
 import type { HudSnapshot } from '../game/GameState';
+import { DIFFICULTY_META } from '../game/difficulty';
 
 interface Props {
   hud: HudSnapshot;
@@ -13,6 +14,8 @@ function formatDistance(metres: number): string {
 
 /** Shown when the car leaves the highway: final stats + restart/menu. */
 export function GameOverOverlay({ hud, onRestart, onMainMenu }: Props) {
+  const difficultyLabel = DIFFICULTY_META[hud.runDifficulty].label;
+  const best = hud.bests[hud.runDifficulty];
   return (
     <div className="overlay overlay-gameover">
       <div className="overlay-card gameover-card">
@@ -20,8 +23,11 @@ export function GameOverOverlay({ hud, onRestart, onMainMenu }: Props) {
           {hud.gameOverReason === 'traffic'
             ? 'Run ended — you hit traffic'
             : 'Run ended — you left the highway'}
+          {' · '}
+          {difficultyLabel}
         </p>
         <h1 className="gameover-title">GAME OVER</h1>
+        {hud.newBest && <p className="gameover-newbest">★ New best on {difficultyLabel}!</p>}
 
         <dl className="gameover-stats">
           <div>
@@ -47,6 +53,14 @@ export function GameOverOverlay({ hud, onRestart, onMainMenu }: Props) {
             <dd>{hud.bestCombo > 0 ? `x${hud.bestCombo}` : '—'}</dd>
           </div>
         </dl>
+
+        {best.score > 0 && (
+          <p className="gameover-best">
+            Best on {difficultyLabel}:{' '}
+            <strong>{best.score.toLocaleString()} pts</strong> ·{' '}
+            {formatDistance(best.distanceM)}
+          </p>
+        )}
 
         <div className="gameover-actions">
           <button type="button" className="start-button" onClick={onRestart}>

@@ -1,4 +1,5 @@
 import type { HudSnapshot } from '../game/GameState';
+import { DIFFICULTY_META } from '../game/difficulty';
 
 /** In-game HUD: score panel, speedometer, gear and a small FPS readout. */
 export function Hud({ hud }: { hud: HudSnapshot }) {
@@ -8,6 +9,9 @@ export function Hud({ hud }: { hud: HudSnapshot }) {
     <div className="hud" aria-hidden="true">
       <div className="hud-top-left">
         <span className="hud-logo">HIGHWAY</span>
+        <span className="hud-difficulty">
+          {DIFFICULTY_META[hud.runDifficulty].label}
+        </span>
         <span className="hud-fps">{hud.fps} FPS</span>
       </div>
 

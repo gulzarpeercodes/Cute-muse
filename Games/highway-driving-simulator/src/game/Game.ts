@@ -8,6 +8,13 @@ import { GameState, HudSnapshot } from './GameState';
 import { clamp } from '../utils/math';
 import { PLAYER_LENGTH, PLAYER_WIDTH, TrafficSystem } from '../traffic/TrafficSystem';
 import { NearMissEvent, NearMissSystem } from './NearMissSystem';
+import {
+  Difficulty,
+  DifficultyData,
+  loadDifficultyData,
+  recordBest,
+  saveDifficultyData,
+} from './difficulty';
 
 /**
  * Top-level game orchestration: builds the world, runs the fixed-timestep
@@ -32,6 +39,11 @@ export class Game {
   readonly nearMiss = new NearMissSystem();
   private lastNearMiss: NearMissEvent | null = null;
   private gameOverReason: 'boundary' | 'traffic' = 'boundary';
+  /** Selected difficulty + per-difficulty bests (persisted). Public for tests. */
+  readonly difficultyData: DifficultyData = loadDifficultyData();
+  /** Difficulty the current / just-finished run uses. */
+  runDifficulty: Difficulty = this.difficultyData.difficulty;
+  private newBest = false;
 
   private rafId = 0;
   private lastTime = 0;
@@ -67,6 +79,8 @@ export class Game {
     this.renderer.scene.add(this.vehicle.model.group);
     this.traffic = new TrafficSystem(this.environment.spline);
     this.renderer.scene.add(this.traffic.group);
+    // Menu backdrop traffic already runs at the saved difficulty.
+    this.traffic.setDensity(this.difficultyData.difficulty);
     this.traffic.reset(this.state.vehicle);
     this.cameraRig.snapTo(this.state.vehicle);
     this.state.phase = this.demoMode ? 'driving' : 'menu';
@@ -83,9 +97,34 @@ export class Game {
     this.rafId = requestAnimationFrame(loop);
   }
 
+  /**
+   * Menu difficulty selector. Persists the choice immediately. In the
+   * menu the backdrop traffic re-populates at the new density so the
+   * difference is visible before starting; mid-run (pause) the choice
+   * is only recorded and applies to the next run / restart — vehicles
+   * never pop in or out around the player.
+   */
+  setDifficulty(difficulty: Difficulty): void {
+    this.difficultyData.difficulty = difficulty;
+    saveDifficultyData(this.difficultyData);
+    if (this.state.phase === 'menu' && this.traffic) {
+      this.traffic.setDensity(difficulty);
+      this.traffic.reset(this.state.vehicle);
+    }
+    this.emitHud();
+  }
+
+  /** Apply the selected difficulty to a run that is about to start. */
+  private applySelectedDifficulty(): void {
+    this.runDifficulty = this.difficultyData.difficulty;
+    this.newBest = false;
+    this.traffic?.setDensity(this.runDifficulty);
+  }
+
   startDriving(): void {
     this.input.resetTouch();
     if (this.state.phase === 'menu') {
+      this.applySelectedDifficulty();
       // Fresh traffic distribution for the run (menu traffic was ambient).
       this.traffic?.reset(this.state.vehicle);
       this.state.phase = 'driving';
@@ -105,6 +144,9 @@ export class Game {
     this.state.resetRun();
     this.nearMiss.reset();
     this.lastNearMiss = null;
+    // Restart keeps the selected difficulty (including a change made
+    // from the pause menu, which applies from this run).
+    this.applySelectedDifficulty();
     this.traffic?.reset(this.state.vehicle);
     this.cameraRig.snapTo(this.state.vehicle);
     this.state.phase = 'driving';
@@ -120,6 +162,8 @@ export class Game {
     this.state.resetRun();
     this.nearMiss.reset();
     this.lastNearMiss = null;
+    this.newBest = false;
+    this.traffic?.setDensity(this.difficultyData.difficulty);
     this.traffic?.reset(this.state.vehicle);
     this.cameraRig.snapTo(this.state.vehicle);
     this.state.phase = 'menu';
@@ -156,6 +200,14 @@ export class Game {
     if (this.state.phase !== 'driving' || !this.vehicle) return;
     this.gameOverReason = reason;
     this.state.phase = 'gameover';
+    // Best score/distance for this run's difficulty only.
+    this.newBest = recordBest(
+      this.difficultyData,
+      this.runDifficulty,
+      this.state.run.score,
+      this.state.run.distanceM,
+    );
+    saveDifficultyData(this.difficultyData);
     // Touch controls stop immediately; nothing may stay stuck on.
     this.input.resetTouch();
     // Stop accepting driving inputs; the car brakes to a halt on its own.
@@ -293,6 +345,10 @@ export class Game {
       nearMissCombo: this.lastNearMiss?.combo ?? 0,
       nearMissCount: this.state.run.nearMissCount,
       bestCombo: this.state.run.bestCombo,
+      selectedDifficulty: this.difficultyData.difficulty,
+      runDifficulty: this.runDifficulty,
+      bests: this.difficultyData.bests,
+      newBest: this.newBest,
     });
   }
 

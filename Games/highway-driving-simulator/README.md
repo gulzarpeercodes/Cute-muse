@@ -90,7 +90,15 @@ rightmost lanes, sports cars favour the left:
   and following gaps, gentle lane changes; medium = 26, moderate gaps,
   more overtaking; hard = 38, small gaps, frequent lane changes, wider
   speed spread — still weaveable. `TrafficSystem.setDensity()` applies a
-  preset at runtime, ready for a future difficulty menu.
+  preset at runtime; the difficulty menu (below) drives it.
+- **Difficulty menu:** Easy / Medium / Hard selector on the main menu
+  (also in pause, where a change applies to the next run — traffic never
+  swaps mid-run). The choice persists in `localStorage`
+  (`highway.difficulty.v1`, Medium for new players) and the menu backdrop
+  traffic re-populates at the selected density. Scoring is identical on
+  every difficulty; instead best score/distance are stored separately
+  per difficulty (`src/game/difficulty.ts`), shown in the menu for the
+  selected difficulty and on the game-over screen with a NEW BEST badge.
 - **Collision:** hitting a traffic vehicle ends the run through the
   existing GAME OVER screen, with the reason shown. Detection is a
   dimension-accurate oriented-box test (slightly forgiving) plus a swept
@@ -266,5 +274,5 @@ on-screen controls; Settings (menu or pause) can force them On/Off.
 
 ## Suggested next milestone (Milestone 03)
 
-A difficulty selection menu (the easy/medium/hard traffic configurations
-already exist in config and apply at runtime via `setDensity`).
+Difficulty menu is done (Easy/Medium/Hard with per-difficulty bests).
+Next candidates: sound, more cars to choose from, or online multiplayer.
