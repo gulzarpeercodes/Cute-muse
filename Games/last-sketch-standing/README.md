@@ -4,8 +4,13 @@ Multiplayer drawing elimination game (TypeScript, phone + PC browsers).
 Rooms of players draw the same prompt; anonymous drawings are voted on,
 the weakest sketch is eliminated, last sketch standing wins.
 
-**Status: Step 6 prep done — full game loop, kick voting, disconnect
-polish, and ready to deploy (see "Put it online" below).**
+**▶ Play now: https://last-sketch-standing.onrender.com** — create a
+room and share the code with friends (4–8 players, phones or computers).
+Note: the free server sleeps after ~15 minutes idle, so the first load
+can take about 50 seconds to wake.
+
+**Status: version 1 live — full game loop, kick voting and disconnect
+polish.**
 
 ## Run it (development)
 

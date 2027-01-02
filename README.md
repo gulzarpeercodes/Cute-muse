@@ -31,6 +31,7 @@ Everything here is kept separately under its own heading.
   drawing elimination web game (TypeScript, Node + WebSockets) for phones
   and computers. Rooms of 6–8 players draw the same prompt in 90 seconds,
   vote anonymously for the weakest drawing to eliminate its artist, and
-  the final 3 compete for the best drawing. Playable link coming soon.
+  the final 3 compete for the best drawing.
+  ▶ [Play it with friends](https://last-sketch-standing.onrender.com)
 
 More headings will be added as Muhammad decides them.
