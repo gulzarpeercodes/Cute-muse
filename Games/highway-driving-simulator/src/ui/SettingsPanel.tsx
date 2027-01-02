@@ -12,14 +12,14 @@ interface Props {
   gyroStatus: GyroStatus;
   gyroNeedsPermission: boolean;
   onRequestGyroPermission: () => Promise<boolean>;
-  /** Returns current tilt to use as centre, or null if no reading yet. */
-  onCalibrateGyro: () => number | null;
+  /** Averages tilt for ~0.5 s; resolves to centre tilt or null. */
+  onCalibrateGyro: () => Promise<number | null>;
 }
 
 const STEERING_OPTIONS: { value: SteeringMethod; label: string; hint: string }[] = [
+  { value: 'gyro', label: 'Tilt (gyro)', hint: 'Tilt your phone' },
   { value: 'wheel', label: 'Steering wheel', hint: 'Drag the wheel' },
   { value: 'buttons', label: 'Buttons', hint: 'Hold ◀ ▶' },
-  { value: 'gyro', label: 'Tilt (gyro)', hint: 'Tilt your phone' },
 ];
 
 const TOUCH_OPTIONS: { value: TouchMode; label: string }[] = [
@@ -38,6 +38,7 @@ export function SettingsPanel({
   onCalibrateGyro,
 }: Props) {
   const [message, setMessage] = useState<string | null>(null);
+  const [calibrating, setCalibrating] = useState(false);
   const update = (patch: Partial<ControlSettings>) =>
     onChange({ ...settings, ...patch });
 
@@ -54,13 +55,17 @@ export function SettingsPanel({
     }
   };
 
-  const calibrate = () => {
-    const tilt = onCalibrateGyro();
+  const calibrate = async () => {
+    if (calibrating) return;
+    setCalibrating(true);
+    setMessage('Hold the phone how you drive…');
+    const tilt = await onCalibrateGyro();
+    setCalibrating(false);
     if (tilt === null) {
       setMessage('No tilt reading yet — hold the phone steady and try again.');
     } else {
-      update({ gyroCalibrationDeg: tilt });
-      setMessage('Calibrated: this position is now straight-ahead.');
+      update({ gyroCalibrationDeg: tilt, gyroCalibrated: true });
+      setMessage('Calibrated ✓ This position is now straight-ahead.');
     }
   };
 
@@ -89,24 +94,20 @@ export function SettingsPanel({
 
       {settings.steering === 'gyro' && (
         <div className="settings-group">
-          <p className="settings-label">
-            Tilt sensitivity · {settings.gyroSensitivity.toFixed(1)}×
-          </p>
-          <input
-            type="range"
-            className="settings-slider"
-            min={0.5}
-            max={2}
-            step={0.1}
-            value={settings.gyroSensitivity}
-            aria-label="Tilt sensitivity"
-            onChange={(e) =>
-              update({ gyroSensitivity: Number(e.target.value) })
-            }
-          />
+          {!settings.gyroCalibrated && gyroStatus === 'active' && (
+            <p className="settings-status">
+              First time? Hold the phone how you’ll drive, then tap
+              Calibrate centre.
+            </p>
+          )}
           <div className="settings-row">
-            <button type="button" className="settings-action" onClick={calibrate}>
-              Calibrate centre
+            <button
+              type="button"
+              className="settings-action"
+              onClick={() => void calibrate()}
+              disabled={calibrating}
+            >
+              {calibrating ? 'Calibrating…' : 'Calibrate centre'}
             </button>
             <label className="settings-check">
               <input
@@ -116,6 +117,42 @@ export function SettingsPanel({
               />
               Invert tilt
             </label>
+          </div>
+          <div className="settings-sliders">
+            <div>
+              <p className="settings-label">
+                Sensitivity · {settings.gyroSensitivity.toFixed(1)}×
+              </p>
+              <input
+                type="range"
+                className="settings-slider"
+                min={0.5}
+                max={2}
+                step={0.1}
+                value={settings.gyroSensitivity}
+                aria-label="Tilt sensitivity"
+                onChange={(e) =>
+                  update({ gyroSensitivity: Number(e.target.value) })
+                }
+              />
+            </div>
+            <div>
+              <p className="settings-label">
+                Dead zone · {settings.gyroDeadZoneDeg.toFixed(1)}°
+              </p>
+              <input
+                type="range"
+                className="settings-slider"
+                min={0}
+                max={8}
+                step={0.5}
+                value={settings.gyroDeadZoneDeg}
+                aria-label="Tilt dead zone in degrees"
+                onChange={(e) =>
+                  update({ gyroDeadZoneDeg: Number(e.target.value) })
+                }
+              />
+            </div>
           </div>
           <p className="settings-status">
             {gyroStatus === 'active' && 'Tilt sensor active.'}

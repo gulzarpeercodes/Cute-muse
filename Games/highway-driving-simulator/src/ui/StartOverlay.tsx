@@ -13,7 +13,7 @@ interface Props {
   gyroStatus: GyroStatus;
   gyroNeedsPermission: boolean;
   onRequestGyroPermission: () => Promise<boolean>;
-  onCalibrateGyro: () => number | null;
+  onCalibrateGyro: () => Promise<number | null>;
   onStart: () => void;
   onMainMenu: () => void;
   onResetToRoad: () => void;

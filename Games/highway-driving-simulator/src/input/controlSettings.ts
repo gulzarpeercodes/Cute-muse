@@ -11,15 +11,23 @@ export interface ControlSettings {
   gyroSensitivity: number;
   /** Tilt (degrees) treated as straight-ahead for gyro steering. */
   gyroCalibrationDeg: number;
+  /** True once the player has calibrated gyro centre at least once. */
+  gyroCalibrated: boolean;
+  /** Gyro dead zone in degrees (0..8): tilt within this of centre = neutral. */
+  gyroDeadZoneDeg: number;
   /** Flip gyro direction (some devices report tilt with opposite sign). */
   gyroInvert: boolean;
 }
 
 export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   touchMode: 'auto',
-  steering: 'wheel',
+  // Tilt is the primary mobile steering method; players who already
+  // saved a different choice keep it (see loadControlSettings).
+  steering: 'gyro',
   gyroSensitivity: 1,
   gyroCalibrationDeg: 0,
+  gyroCalibrated: false,
+  gyroDeadZoneDeg: 3,
   gyroInvert: false,
 };
 
@@ -36,9 +44,11 @@ export function loadControlSettings(): ControlSettings {
           ? parsed.touchMode
           : 'auto',
       steering:
-        parsed.steering === 'buttons' || parsed.steering === 'gyro'
+        parsed.steering === 'wheel' ||
+        parsed.steering === 'buttons' ||
+        parsed.steering === 'gyro'
           ? parsed.steering
-          : 'wheel',
+          : DEFAULT_CONTROL_SETTINGS.steering,
       gyroSensitivity:
         typeof parsed.gyroSensitivity === 'number'
           ? Math.min(2, Math.max(0.5, parsed.gyroSensitivity))
@@ -47,6 +57,16 @@ export function loadControlSettings(): ControlSettings {
         typeof parsed.gyroCalibrationDeg === 'number'
           ? parsed.gyroCalibrationDeg
           : 0,
+      // Saves from before this flag existed: a non-zero centre means the
+      // player calibrated at some point.
+      gyroCalibrated:
+        parsed.gyroCalibrated === true ||
+        (typeof parsed.gyroCalibrationDeg === 'number' &&
+          parsed.gyroCalibrationDeg !== 0),
+      gyroDeadZoneDeg:
+        typeof parsed.gyroDeadZoneDeg === 'number'
+          ? Math.min(8, Math.max(0, parsed.gyroDeadZoneDeg))
+          : DEFAULT_CONTROL_SETTINGS.gyroDeadZoneDeg,
       gyroInvert: parsed.gyroInvert === true,
     };
   } catch {

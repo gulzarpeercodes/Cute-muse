@@ -80,8 +80,22 @@ export default function App() {
   };
   const handleStart = useCallback(() => {
     blurActive();
+    // Tilt is the primary mobile steering: on iOS ask for motion
+    // permission from this tap so first-time players get gyro straight
+    // away instead of silently landing on the button fallback.
+    if (
+      touchEnabled &&
+      settings.steering === 'gyro' &&
+      gyro.needsPermission &&
+      gyro.status === 'permission-needed'
+    ) {
+      void gyro.requestPermission().then(() => {
+        gameRef.current?.startDriving();
+      });
+      return;
+    }
     gameRef.current?.startDriving();
-  }, []);
+  }, [touchEnabled, settings.steering, gyro]);
   const handleRestart = useCallback(() => {
     blurActive();
     gameRef.current?.restart();

@@ -225,12 +225,17 @@ Fully playable on mobile browsers; PC keyboard controls are unchanged.
 Touch devices (coarse-pointer detection, not user-agent) automatically get
 on-screen controls; Settings (menu or pause) can force them On/Off.
 
-- **Three steering methods** (choice + gyro sensitivity persist in
-  localStorage): a draggable virtual steering wheel (smooth return to
-  centre), hold-to-steer left/right buttons (ramped, analog feel), and
-  gyroscope tilt steering with sensitivity slider, centre calibration,
-  invert option, iOS motion-permission request, and automatic fallback to
-  buttons when no sensor is available.
+- **Three steering methods** (choice + gyro tuning persist in
+  localStorage). **Tilt (gyro) is the default** for new mobile players:
+  true wheel-roll is extracted from the gravity direction (accurate in
+  both landscape rotations at any recline, unlike raw beta/gamma), with
+  spike-rejecting smoothing, a fine-control response curve, sensitivity
+  and dead-zone sliders, averaged centre calibration, invert option, an
+  on-screen tilt indicator, iOS motion-permission request (also asked
+  from the Start tap), and automatic fallback to buttons when no sensor
+  is available. Alternatives: a draggable virtual steering wheel (smooth
+  return to centre) and hold-to-steer left/right buttons (ramped,
+  analog feel).
 - **Pedals:** large GAS / BRAKE buttons plus a handbrake button, all
   multitouch (Pointer Events with per-control pointer tracking) so
   steering and pedals work simultaneously; releasing stops input

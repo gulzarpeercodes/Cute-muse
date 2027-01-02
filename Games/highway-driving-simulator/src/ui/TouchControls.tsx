@@ -31,6 +31,7 @@ export function TouchControls({
   const [pressed, setPressed] = useState<Record<string, boolean>>({});
   const pointersRef = useRef(new Map<string, Set<number>>());
   const wheelRef = useRef<HTMLDivElement>(null);
+  const tiltMarkerRef = useRef<HTMLDivElement>(null);
   const wheelDragRef = useRef<{ pointerId: number; lastPointerAngle: number } | null>(
     null,
   );
@@ -139,9 +140,14 @@ export function TouchControls({
     let raf = 0;
     const tick = () => {
       const el = wheelRef.current;
+      const marker = tiltMarkerRef.current;
       const input = getInput();
       if (el && input) {
         el.style.transform = `rotate(${input.wheelAngleDeg.toFixed(1)}deg)`;
+      }
+      if (marker && input) {
+        // steer +1 = left, so the marker moves left with positive steer.
+        marker.style.transform = `translateX(${(-input.input.steer * 54).toFixed(1)}px)`;
       }
       raf = requestAnimationFrame(tick);
     };
@@ -191,7 +197,11 @@ export function TouchControls({
       </div>
 
       {settings.steering === 'gyro' && gyroStatus === 'active' && (
-        <div className="touch-gyro-hint">Tilt to steer</div>
+        <div className="touch-gyro-hint">
+          {settings.gyroCalibrated
+            ? 'Tilt to steer'
+            : 'Tilt to steer · calibrate centre in pause Settings'}
+        </div>
       )}
       {gyroFallback && (
         <div className="touch-gyro-hint">
@@ -220,6 +230,16 @@ export function TouchControls({
               <circle cx="100" cy="100" r="24" className="wheel-hub" />
               <circle cx="100" cy="100" r="9" className="wheel-hub-centre" />
             </svg>
+          </div>
+        )}
+        {settings.steering === 'gyro' && gyroStatus === 'active' && (
+          <div className="touch-tilt-indicator" aria-hidden="true">
+            <span className="touch-tilt-label">◀</span>
+            <div className="touch-tilt-track">
+              <div className="touch-tilt-centre" />
+              <div ref={tiltMarkerRef} className="touch-tilt-marker" />
+            </div>
+            <span className="touch-tilt-label">▶</span>
           </div>
         )}
         {showButtons && (

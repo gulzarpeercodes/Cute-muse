@@ -33,7 +33,9 @@ type SteerSource = 'none' | 'wheel' | 'buttons' | 'gyro';
 const BUTTON_RAMP_PER_SEC = 2.4; // 0 -> full lock in ~0.42 s
 const BUTTON_RETURN_PER_SEC = 3.6;
 const WHEEL_RETURN_DEG_PER_SEC = 540;
-const GYRO_SMOOTH_PER_SEC = 9;
+// Tilt samples are already filtered in useGyroSteering, so this second
+// stage only needs to take the edge off — fast enough to feel direct.
+const GYRO_SMOOTH_PER_SEC = 16;
 
 export class InputManager {
   readonly input: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
@@ -211,8 +213,12 @@ export class InputManager {
       const blend = 1 - Math.exp(-GYRO_SMOOTH_PER_SEC * dt);
       const next = this.gyroSteerValue +
         (this.gyroSteerTarget - this.gyroSteerValue) * blend;
-      if (Math.abs(next - this.gyroSteerValue) > 0.0001) {
-        this.gyroSteerValue = next;
+      // Snap to exact neutral once settled in the dead zone, so the car
+      // never creeps sideways from a lingering filtered value.
+      const settled =
+        this.gyroSteerTarget === 0 && Math.abs(next) < 0.002 ? 0 : next;
+      if (settled !== this.gyroSteerValue) {
+        this.gyroSteerValue = settled;
         changed = true;
       }
     }
