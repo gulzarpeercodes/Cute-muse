@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../game/config';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { isMobileClassDevice } from '../utils/device';
 
 /**
  * Owns the WebGL renderer and camera. Quality choices for smooth browser
@@ -17,9 +18,7 @@ export class Renderer {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, CONFIG.rendering.maxPixelRatio),
-    );
+    this.renderer.setPixelRatio(this.pixelRatioCap());
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -45,14 +44,22 @@ export class Renderer {
     this.camera.position.set(0, 4, -10);
 
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onResize);
+    window.visualViewport?.addEventListener('resize', this.onResize);
+  }
+
+  /** Desktop keeps full quality; mobile caps DPR for a stable frame rate. */
+  private pixelRatioCap(): number {
+    const cap = isMobileClassDevice()
+      ? CONFIG.rendering.mobileMaxPixelRatio
+      : CONFIG.rendering.maxPixelRatio;
+    return Math.min(window.devicePixelRatio || 1, cap);
   }
 
   private onResize = (): void => {
     const width = this.container.clientWidth;
     const height = Math.max(this.container.clientHeight, 1);
-    this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, CONFIG.rendering.maxPixelRatio),
-    );
+    this.renderer.setPixelRatio(this.pixelRatioCap());
     this.renderer.setSize(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -64,6 +71,8 @@ export class Renderer {
 
   dispose(): void {
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onResize);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

@@ -20,7 +20,8 @@ export class Game {
   readonly state = new GameState();
   private readonly renderer: Renderer;
   private readonly environment: Environment;
-  private readonly input = new InputManager();
+  /** Unified keyboard + touch + gyro input (UI writes touch axes here). */
+  readonly input = new InputManager();
   private readonly cameraRig: CameraRig;
   private physics: PhysicsWorld | null = null;
   private vehicle: VehicleController | null = null;
@@ -79,6 +80,7 @@ export class Game {
   }
 
   startDriving(): void {
+    this.input.resetTouch();
     if (this.state.phase === 'menu') {
       // Fresh traffic distribution for the run (menu traffic was ambient).
       this.traffic?.reset(this.state.vehicle);
@@ -93,6 +95,7 @@ export class Game {
   /** Game-over Restart button: fresh run from the start line. */
   restart(): void {
     if (!this.vehicle) return;
+    this.input.resetTouch();
     this.vehicle.controlsEnabled = true;
     this.vehicle.resetToStart();
     this.state.resetRun();
@@ -105,6 +108,7 @@ export class Game {
   /** Game-over Main menu button: reset everything, back to the title. */
   toMainMenu(): void {
     if (!this.vehicle) return;
+    this.input.resetTouch();
     this.vehicle.controlsEnabled = true;
     this.vehicle.resetToStart();
     this.state.resetRun();
@@ -114,25 +118,60 @@ export class Game {
     this.emitHud();
   }
 
+  /** Pause/resume from the touch pause button (same as Esc/P). */
+  togglePause(): void {
+    if (this.state.phase === 'driving') {
+      this.state.phase = 'paused';
+      this.input.resetTouch();
+      this.emitHud();
+    } else if (this.state.phase === 'paused') {
+      this.state.phase = 'driving';
+      this.emitHud();
+    }
+  }
+
+  /** Camera toggle from the touch camera button (same as C). */
+  toggleCamera(): void {
+    if (this.state.phase === 'driving') this.cameraRig.toggleMode();
+  }
+
+  /** Reset-to-road from the pause menu (same as R). */
+  resetToRoad(): void {
+    if (!this.vehicle) return;
+    if (this.state.phase !== 'driving' && this.state.phase !== 'paused') return;
+    this.vehicle.resetToRoad();
+    this.traffic?.clearNearPlayer(this.state.vehicle);
+    this.cameraRig.snapTo(this.state.vehicle);
+  }
+
   private triggerGameOver(reason: 'boundary' | 'traffic' = 'boundary'): void {
     if (this.state.phase !== 'driving' || !this.vehicle) return;
     this.gameOverReason = reason;
     this.state.phase = 'gameover';
+    // Touch controls stop immediately; nothing may stay stuck on.
+    this.input.resetTouch();
     // Stop accepting driving inputs; the car brakes to a halt on its own.
     this.vehicle.controlsEnabled = false;
     this.emitHud();
   }
 
   private frame(time: number): void {
-    const dt = clamp((time - this.lastTime) / 1000, 0, 0.05);
+    const rawDt = (time - this.lastTime) / 1000;
+    const dt = clamp(rawDt, 0, 0.05);
     this.lastTime = time;
+    // Touch/gyro smoothing (button ramp, wheel return, gyro filter) uses
+    // real elapsed time so controls feel responsive even if the frame
+    // rate dips; physics keeps the clamped dt for stability.
+    if (this.state.phase === 'driving') this.input.update(clamp(rawDt, 0, 1));
     if (dt > 0) this.fpsSmoothed = this.fpsSmoothed * 0.95 + (1 / dt) * 0.05;
 
     // Menu / pause transitions from keyboard.
     if (this.state.phase === 'menu' && this.input.confirmRequested) this.startDriving();
     if (this.input.pauseToggleRequested) {
-      if (this.state.phase === 'driving') this.state.phase = 'paused';
-      else if (this.state.phase === 'paused') this.state.phase = 'driving';
+      if (this.state.phase === 'driving') {
+        this.state.phase = 'paused';
+        this.input.resetTouch();
+      } else if (this.state.phase === 'paused') this.state.phase = 'driving';
       this.emitHud();
     }
     if (this.input.cameraToggleRequested && this.state.phase === 'driving') {

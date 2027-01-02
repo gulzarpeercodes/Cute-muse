@@ -216,11 +216,34 @@ generated from a seeded RNG, so it looks identical on every load.
 - **Multiplayer:** simulation state lives in `GameState` as plain data,
   separate from rendering; input is normalised into axes in `InputManager`,
   so remote players' inputs/state can drive additional cars the same way.
-- **Mobile:** input axes are device-agnostic, so touch pedals/steering can
-  feed the same `DriveInput` without touching the vehicle code.
+- **Mobile:** done — touch/gyro controls feed the same `DriveInput`
+  (see below).
+
+## Mobile controls
+
+Fully playable on mobile browsers; PC keyboard controls are unchanged.
+Touch devices (coarse-pointer detection, not user-agent) automatically get
+on-screen controls; Settings (menu or pause) can force them On/Off.
+
+- **Three steering methods** (choice + gyro sensitivity persist in
+  localStorage): a draggable virtual steering wheel (smooth return to
+  centre), hold-to-steer left/right buttons (ramped, analog feel), and
+  gyroscope tilt steering with sensitivity slider, centre calibration,
+  invert option, iOS motion-permission request, and automatic fallback to
+  buttons when no sensor is available.
+- **Pedals:** large GAS / BRAKE buttons plus a handbrake button, all
+  multitouch (Pointer Events with per-control pointer tracking) so
+  steering and pedals work simultaneously; releasing stops input
+  immediately, and game over / pause / restart / tab-hide clear all inputs.
+- Touch pause + camera buttons; pause menu has reset-to-road and main menu.
+- **Mobile performance:** pixel ratio capped at 1.5 and shadow map at
+  1024px on mobile-class devices (desktop keeps full quality), safe-area
+  insets, portrait rotate hint, no scroll/zoom/pull-refresh during play.
+- All sources merge in `InputManager` into the same
+  throttle/brake/steer/handbrake axes the vehicle controller consumes.
 
 ## Suggested next milestone (Milestone 03)
 
 Near-miss/combo scoring for threading through traffic — the core No Hesi
-gameplay loop — plus touch controls so it plays on phones, and a difficulty
-selection (the easy/medium/hard traffic presets already exist in config).
+gameplay loop — and a difficulty selection (the easy/medium/hard traffic
+presets already exist in config).

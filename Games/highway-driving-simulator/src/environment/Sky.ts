@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG, PALETTE } from '../game/config';
 import { SeededRandom } from '../utils/random';
+import { isMobileClassDevice } from '../utils/device';
 import { flatMaterial, mergePainted, paintGeometry } from '../utils/geometry';
 
 /**
@@ -27,7 +28,10 @@ export class Sky {
 
     this.sun = new THREE.DirectionalLight(PALETTE.sun, 2.45);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(CONFIG.rendering.shadowMapSize, CONFIG.rendering.shadowMapSize);
+    const shadowSize = isMobileClassDevice()
+      ? CONFIG.rendering.mobileShadowMapSize
+      : CONFIG.rendering.shadowMapSize;
+    this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     const extent = CONFIG.rendering.shadowExtent;
     this.sun.shadow.camera.left = -extent;
     this.sun.shadow.camera.right = extent;

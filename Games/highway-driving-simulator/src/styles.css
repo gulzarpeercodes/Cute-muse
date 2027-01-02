@@ -27,7 +27,12 @@ body,
 #root {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
   font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   background: #87c7ee;
   color: #10222e;
@@ -541,4 +546,497 @@ body,
 
 .menu-button:active {
   transform: translateY(1px);
+}
+
+/* ------------------------------------------------------- Touch controls */
+
+.touch-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: fade-in 300ms ease both;
+  z-index: 5;
+}
+
+.touch-controls button,
+.touch-wheel {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-top-buttons {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+}
+
+.touch-icon-button {
+  width: 48px;
+  height: 48px;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: var(--panel-soft);
+  backdrop-filter: blur(8px);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  cursor: pointer;
+}
+
+.touch-icon-button svg {
+  width: 22px;
+  height: 22px;
+  fill: var(--text);
+}
+
+.touch-icon-button .touch-icon-cutout {
+  fill: var(--ink);
+}
+
+.touch-icon-button:active {
+  background: rgba(255, 194, 28, 0.75);
+}
+
+.touch-gyro-hint {
+  position: absolute;
+  top: calc(66px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  background: var(--panel-soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.touch-steering {
+  position: absolute;
+  left: calc(14px + env(safe-area-inset-left));
+  bottom: calc(14px + env(safe-area-inset-bottom));
+}
+
+.touch-wheel {
+  width: min(196px, 34vw, 42vh);
+  height: min(196px, 34vw, 42vh);
+  border-radius: 50%;
+  cursor: grab;
+  filter: drop-shadow(0 8px 18px rgba(0, 20, 40, 0.45));
+  will-change: transform;
+}
+
+.touch-wheel svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.wheel-rim {
+  fill: rgba(8, 20, 32, 0.42);
+  stroke: rgba(10, 22, 34, 0.88);
+  stroke-width: 17;
+}
+
+.wheel-rim-inner {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 2.5;
+}
+
+.wheel-spoke {
+  fill: rgba(10, 22, 34, 0.82);
+}
+
+.wheel-marker {
+  fill: var(--accent);
+}
+
+.wheel-hub {
+  fill: rgba(10, 22, 34, 0.9);
+  stroke: rgba(255, 255, 255, 0.4);
+  stroke-width: 2;
+}
+
+.wheel-hub-centre {
+  fill: var(--accent);
+}
+
+.touch-wheel.touch-pressed .wheel-rim {
+  stroke: rgba(255, 194, 28, 0.9);
+}
+
+.touch-steer-buttons {
+  display: flex;
+  gap: 14px;
+}
+
+.touch-steer-button {
+  width: 84px;
+  height: 84px;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: var(--panel-soft);
+  backdrop-filter: blur(8px);
+  clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+  cursor: pointer;
+}
+
+.touch-steer-button svg {
+  width: 40px;
+  height: 40px;
+  fill: var(--text);
+}
+
+.touch-pedals {
+  position: absolute;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.touch-pedal,
+.touch-handbrake {
+  border: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 14px;
+  font-family: var(--display-font);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.12em;
+  color: var(--text);
+  backdrop-filter: blur(8px);
+  clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  transition: filter 80ms ease, transform 80ms ease;
+}
+
+.touch-gas {
+  width: 92px;
+  height: 168px;
+  font-size: 19px;
+  background: linear-gradient(180deg, rgba(255, 194, 28, 0.5), rgba(255, 140, 0, 0.62));
+  box-shadow: inset 0 -4px 0 var(--accent);
+}
+
+.touch-brake {
+  width: 84px;
+  height: 124px;
+  font-size: 16px;
+  background: linear-gradient(180deg, rgba(227, 59, 46, 0.42), rgba(180, 30, 22, 0.58));
+  box-shadow: inset 0 -4px 0 var(--danger);
+}
+
+.touch-handbrake {
+  width: 62px;
+  height: 84px;
+  font-size: 15px;
+  background: var(--panel-soft);
+  box-shadow: inset 0 -4px 0 rgba(255, 255, 255, 0.5);
+}
+
+.touch-pressed {
+  filter: brightness(1.45);
+  transform: scale(0.96);
+}
+
+.touch-wheel.touch-pressed {
+  filter: drop-shadow(0 8px 18px rgba(0, 20, 40, 0.45)) brightness(1.15);
+  transform: none; /* rotation is set inline; don't fight it */
+}
+
+.touch-rotate-hint {
+  display: none;
+}
+
+@media (orientation: portrait) {
+  .touch-top-buttons {
+    top: calc(52px + env(safe-area-inset-top));
+    left: calc(14px + env(safe-area-inset-left));
+    transform: none;
+  }
+  .touch-rotate-hint {
+    display: block;
+    position: absolute;
+    top: calc(112px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 5px 14px;
+    background: var(--panel-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  }
+  .touch-wheel {
+    width: min(140px, 38vw);
+    height: min(140px, 38vw);
+  }
+  .touch-pedals {
+    gap: 8px;
+  }
+  .touch-gas {
+    width: 80px;
+    height: 148px;
+  }
+  .touch-brake {
+    width: 72px;
+  }
+  .touch-handbrake {
+    width: 56px;
+  }
+}
+
+/* HUD adjustments while touch controls are on: keep the speedometer clear
+   of the pedals and drop the keyboard hint. */
+.touch-ui .hud-hint {
+  display: none;
+}
+
+.touch-ui .speedometer {
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(196px + env(safe-area-inset-bottom));
+  width: 176px;
+  padding: 10px 16px 9px 20px;
+}
+
+.touch-ui .speed-value {
+  font-size: 40px;
+}
+
+.touch-ui .hud-top-left {
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(16px + env(safe-area-inset-left));
+}
+
+.touch-ui .hud-logo {
+  font-size: 18px;
+}
+
+.touch-ui .hud-score {
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
+  padding: 7px 16px 7px 20px;
+}
+
+.touch-ui .hud-score-value {
+  font-size: 24px;
+}
+
+@media (orientation: portrait) {
+  .touch-ui .speedometer {
+    bottom: auto;
+    top: calc(152px + env(safe-area-inset-top));
+    right: calc(14px + env(safe-area-inset-right));
+    width: 152px;
+  }
+  .touch-ui .speed-value {
+    font-size: 34px;
+  }
+}
+
+/* ------------------------------------------------------------- Settings */
+
+.overlay-actions {
+  margin-top: 24px;
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.overlay-actions .start-button {
+  margin-top: 0;
+}
+
+.overlay-secondary {
+  padding: 15px 26px;
+  font-size: 15px;
+}
+
+.settings-panel {
+  margin: 22px auto 2px;
+  max-width: 420px;
+  text-align: left;
+  display: grid;
+  gap: 16px;
+  max-height: 46dvh;
+  overflow-y: auto;
+  touch-action: pan-y;
+  padding-right: 2px;
+}
+
+.settings-label {
+  font-family: var(--display-font);
+  font-size: 12px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+
+.settings-options {
+  display: flex;
+  gap: 8px;
+}
+
+.settings-option {
+  flex: 1;
+  min-height: 56px;
+  border: 0;
+  cursor: pointer;
+  padding: 9px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-family: var(--display-font);
+  font-size: 15px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.1);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  touch-action: manipulation;
+}
+
+.settings-option small {
+  font-size: 11px;
+  font-weight: 600;
+  font-style: normal;
+  color: var(--text-dim);
+}
+
+.settings-option-active {
+  background: linear-gradient(180deg, #ffd23e, #ffb400);
+  color: #231600;
+}
+
+.settings-option-active small {
+  color: rgba(35, 22, 0, 0.72);
+}
+
+.settings-slider {
+  width: 100%;
+  height: 36px;
+  accent-color: var(--accent);
+  touch-action: pan-x;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.settings-action {
+  min-height: 48px;
+  border: 0;
+  cursor: pointer;
+  padding: 10px 20px;
+  font-family: var(--display-font);
+  font-size: 14px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.14);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  touch-action: manipulation;
+}
+
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  min-height: 48px;
+}
+
+.settings-check input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
+}
+
+.settings-status {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  margin-top: 6px;
+}
+
+/* Small / short screens: menu card must fit without scrolling the page. */
+@media (max-height: 500px) {
+  .overlay {
+    padding: 10px;
+  }
+  .overlay-card {
+    padding: 18px 30px 16px;
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  .overlay-title {
+    font-size: 44px;
+  }
+  .overlay-card-settings .overlay-kicker,
+  .overlay-card-settings .overlay-subtitle {
+    display: none;
+  }
+  .overlay-card-settings .overlay-title {
+    font-size: 34px;
+  }
+  .overlay-card-settings .settings-panel {
+    margin-top: 12px;
+    max-height: 54dvh;
+  }
+  .controls-list {
+    margin-top: 14px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .overlay-actions {
+    margin-top: 14px;
+  }
+  .start-button {
+    padding: 12px 34px;
+  }
+  .overlay-secondary {
+    padding: 12px 20px;
+  }
+}
+
+@media (max-width: 560px) {
+  .overlay-card {
+    padding: 24px 20px 20px;
+  }
+  .gameover-stats dd {
+    font-size: 24px;
+  }
+  .gameover-stats > div:first-child dd {
+    font-size: 28px;
+  }
 }

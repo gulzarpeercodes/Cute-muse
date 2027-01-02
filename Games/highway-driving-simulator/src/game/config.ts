@@ -55,7 +55,11 @@ export const CONFIG = {
 
   rendering: {
     maxPixelRatio: 2,
+    /** Mobile caps: phones have very high DPR; rendering at full DPR
+     *  wastes GPU for no visible gain on a small screen. */
+    mobileMaxPixelRatio: 1.5,
     shadowMapSize: 2048,
+    mobileShadowMapSize: 1024,
     /** Half-extent (m) of the shadow camera box that follows the car. */
     shadowExtent: 58,
     fogNear: 200,
